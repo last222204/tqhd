@@ -1,47 +1,39 @@
 {
  "version": 1,
- "generated_at": "2026-12-07T03:02:22Z",
- "as_of": "2026-12-04",
- "as_of_close_utc": "2026-12-04T21:00:00Z",
+ "generated_at": "2026-12-08T07:26:47Z",
+ "as_of": "2026-12-07",
+ "as_of_close_utc": "2026-12-07T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
- "qqq_prev_close": 654.4099731445312,
- "sum_prev_49": 34170.35009765625,
- "sum_prev_199": 136260.1007080078,
- "wilder_avg_gain": 2.7905168748791036,
- "wilder_avg_loss": 9.471653752662242,
- "prev_state": "night",
- "prev_weight": 0,
- "tqqq_prev_close": 49.38999938964844,
- "nq_prev_settle": 26924.25,
- "nq_prev_settle_time": "2026-12-04T21:00:00Z",
+ "qqq_prev_close": 644.1599731445312,
+ "sum_prev_49": 34077.980041503906,
+ "sum_prev_199": 136304.89178466797,
+ "wilder_avg_gain": 1.3952584374395518,
+ "wilder_avg_loss": 9.86082687633112,
+ "prev_state": "hunt",
+ "prev_weight": 50,
+ "tqqq_prev_close": 47.02000045776367,
+ "nq_prev_settle": 26490.75,
+ "nq_prev_settle_time": "2026-12-07T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
-  "date": "2026-12-04",
-  "close": 654.409973,
-  "sma50": 698.297002,
-  "sma200": 684.334222,
-  "rsi2": 22.75712,
-  "state": "night",
-  "weight": 0
+  "date": "2026-12-07",
+  "close": 644.159973,
+  "sma50": 696.290201,
+  "sma200": 684.521302,
+  "rsi2": 12.395592,
+  "state": "hunt",
+  "weight": 50
  },
  "usdkrw": {
-  "price": 1315.96,
-  "date": "2026-12-07"
+  "price": 1319.94,
+  "date": "2026-12-08"
  },
  "night_ratio": {
   "1m": 90.5,
-  "3m": 30.2,
-  "12m": 12.3
+  "3m": 31.7,
+  "12m": 12.7
  },
  "recent": [
-  {
-   "date": "2026-09-11",
-   "close": 714.1359,
-   "rsi2": 59.47,
-   "state": "day",
-   "weight": 100,
-   "source": "역산"
-  },
   {
    "date": "2026-09-14",
    "close": 708.4418,
@@ -513,15 +505,18 @@
    "state": "night",
    "weight": 0,
    "source": "자동"
+  },
+  {
+   "date": "2026-12-07",
+   "close": 644.16,
+   "rsi2": 12.4,
+   "state": "hunt",
+   "weight": 50,
+   "source": "자동"
   }
  ],
  "calendar": {
   "sessions": [
-   {
-    "date": "2026-12-04",
-    "open_utc": "2026-12-04T14:30:00Z",
-    "close_utc": "2026-12-04T21:00:00Z"
-   },
    {
     "date": "2026-12-07",
     "open_utc": "2026-12-07T14:30:00Z",
@@ -651,6 +646,16 @@
     "date": "2027-01-13",
     "open_utc": "2027-01-13T14:30:00Z",
     "close_utc": "2027-01-13T21:00:00Z"
+   },
+   {
+    "date": "2027-01-14",
+    "open_utc": "2027-01-14T14:30:00Z",
+    "close_utc": "2027-01-14T21:00:00Z"
+   },
+   {
+    "date": "2027-01-15",
+    "open_utc": "2027-01-15T14:30:00Z",
+    "close_utc": "2027-01-15T21:00:00Z"
    }
   ],
   "holidays": [
