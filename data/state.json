@@ -1,47 +1,39 @@
 {
  "version": 1,
- "generated_at": "2026-12-08T07:26:47Z",
- "as_of": "2026-12-07",
- "as_of_close_utc": "2026-12-07T21:00:00Z",
+ "generated_at": "2026-12-09T06:29:53Z",
+ "as_of": "2026-12-08",
+ "as_of_close_utc": "2026-12-08T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
- "qqq_prev_close": 644.1599731445312,
- "sum_prev_49": 34077.980041503906,
- "sum_prev_199": 136304.89178466797,
- "wilder_avg_gain": 1.3952584374395518,
- "wilder_avg_loss": 9.86082687633112,
+ "qqq_prev_close": 649.72998046875,
+ "sum_prev_49": 33989.780029296875,
+ "sum_prev_199": 136348.81524658203,
+ "wilder_avg_gain": 3.482632880829151,
+ "wilder_avg_loss": 4.93041343816556,
  "prev_state": "hunt",
  "prev_weight": 50,
- "tqqq_prev_close": 47.02000045776367,
- "nq_prev_settle": 26490.75,
- "nq_prev_settle_time": "2026-12-07T21:00:00Z",
+ "tqqq_prev_close": 48.189998626708984,
+ "nq_prev_settle": 26715.75,
+ "nq_prev_settle_time": "2026-12-08T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
-  "date": "2026-12-07",
-  "close": 644.159973,
-  "sma50": 696.290201,
-  "sma200": 684.521302,
-  "rsi2": 12.395592,
+  "date": "2026-12-08",
+  "close": 649.72998,
+  "sma50": 694.5542,
+  "sma200": 684.77311,
+  "rsi2": 41.395622,
   "state": "hunt",
   "weight": 50
  },
  "usdkrw": {
-  "price": 1319.94,
-  "date": "2026-12-08"
+  "price": 1319.58,
+  "date": "2026-12-09"
  },
  "night_ratio": {
   "1m": 90.5,
-  "3m": 31.7,
-  "12m": 12.7
+  "3m": 33.3,
+  "12m": 13.1
  },
  "recent": [
-  {
-   "date": "2026-09-14",
-   "close": 708.4418,
-   "rsi2": 29.27,
-   "state": "day",
-   "weight": 100,
-   "source": "역산"
-  },
   {
    "date": "2026-09-15",
    "close": 703.8066,
@@ -513,15 +505,18 @@
    "state": "hunt",
    "weight": 50,
    "source": "자동"
+  },
+  {
+   "date": "2026-12-08",
+   "close": 649.73,
+   "rsi2": 41.4,
+   "state": "hunt",
+   "weight": 50,
+   "source": "자동"
   }
  ],
  "calendar": {
   "sessions": [
-   {
-    "date": "2026-12-07",
-    "open_utc": "2026-12-07T14:30:00Z",
-    "close_utc": "2026-12-07T21:00:00Z"
-   },
    {
     "date": "2026-12-08",
     "open_utc": "2026-12-08T14:30:00Z",
