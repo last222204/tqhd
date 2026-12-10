@@ -1,47 +1,39 @@
 {
  "version": 1,
- "generated_at": "2026-12-09T06:29:53Z",
- "as_of": "2026-12-08",
- "as_of_close_utc": "2026-12-08T21:00:00Z",
+ "generated_at": "2026-12-10T10:12:09Z",
+ "as_of": "2026-12-09",
+ "as_of_close_utc": "2026-12-09T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
- "qqq_prev_close": 649.72998046875,
- "sum_prev_49": 33989.780029296875,
- "sum_prev_199": 136348.81524658203,
- "wilder_avg_gain": 3.482632880829151,
- "wilder_avg_loss": 4.93041343816556,
- "prev_state": "hunt",
- "prev_weight": 50,
- "tqqq_prev_close": 48.189998626708984,
- "nq_prev_settle": 26715.75,
- "nq_prev_settle_time": "2026-12-08T21:00:00Z",
+ "qqq_prev_close": 653.6900024414062,
+ "sum_prev_49": 33903.70001220703,
+ "sum_prev_199": 136387.91802978516,
+ "wilder_avg_gain": 3.7213274267427003,
+ "wilder_avg_loss": 2.46520671908278,
+ "prev_state": "night",
+ "prev_weight": 0,
+ "tqqq_prev_close": 49.119998931884766,
+ "nq_prev_settle": 26885.5,
+ "nq_prev_settle_time": "2026-12-09T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
-  "date": "2026-12-08",
-  "close": 649.72998,
-  "sma50": 694.5542,
-  "sma200": 684.77311,
-  "rsi2": 41.395622,
-  "state": "hunt",
-  "weight": 50
+  "date": "2026-12-09",
+  "close": 653.690002,
+  "sma50": 692.869401,
+  "sma200": 685.012524,
+  "rsi2": 60.152055,
+  "state": "night",
+  "weight": 0
  },
  "usdkrw": {
-  "price": 1319.58,
-  "date": "2026-12-09"
+  "price": 1321.16,
+  "date": "2026-12-10"
  },
  "night_ratio": {
   "1m": 90.5,
-  "3m": 33.3,
-  "12m": 13.1
+  "3m": 34.9,
+  "12m": 13.5
  },
  "recent": [
-  {
-   "date": "2026-09-15",
-   "close": 703.8066,
-   "rsi2": 16.02,
-   "state": "day",
-   "weight": 100,
-   "source": "역산"
-  },
   {
    "date": "2026-09-16",
    "close": 703.9864,
@@ -513,15 +505,18 @@
    "state": "hunt",
    "weight": 50,
    "source": "자동"
+  },
+  {
+   "date": "2026-12-09",
+   "close": 653.69,
+   "rsi2": 60.15,
+   "state": "night",
+   "weight": 0,
+   "source": "자동"
   }
  ],
  "calendar": {
   "sessions": [
-   {
-    "date": "2026-12-08",
-    "open_utc": "2026-12-08T14:30:00Z",
-    "close_utc": "2026-12-08T21:00:00Z"
-   },
    {
     "date": "2026-12-09",
     "open_utc": "2026-12-09T14:30:00Z",
@@ -661,6 +656,10 @@
    {
     "date": "2027-01-01",
     "name": "새해 첫날"
+   },
+   {
+    "date": "2027-01-18",
+    "name": "마틴 루터 킹 데이"
    }
   ]
  },
