@@ -3,9 +3,10 @@
 상태
   낮  day   : QQQ 종가가 50일선 또는 200일선 중 하나라도 위(초과 >) → TQQQ 100%
   밤  night : 두 선 다 같거나 아래(<=) → 현금
-  사냥 hunt : 밤인 날 비중은 RSI2 가 정한다 (양방향)
-              RSI2 < 5 → 100%, 5 ≤ RSI2 < 15 → 50%, 15 ≤ RSI2 ≤ 50 → 직전 비중 유지 (사냥 중일 때만),
-              RSI2 > 50 → 전량 매도(밤). 사냥 중 선 회복 → 청산 없이 낮.
+  사냥 hunt : 밤인 날 비중은 RSI2 가 정한다. 한번 올린 비중은 RSI2 > 50(또는 선 회복)까지 줄이지 않는다
+              RSI2 < 5 → 100%, 5 ≤ RSI2 < 15 → 50% (직전이 사냥 100% 면 100% 유지),
+              15 ≤ RSI2 ≤ 50 → 직전 비중 유지 (사냥 중일 때만), RSI2 > 50 → 전량 매도(밤).
+              사냥 중 선 회복 → 청산 없이 낮.
 가격은 전부 배당조정(수정주가) 종가.
 이동평균은 오늘 종가를 포함한 단순이동평균, RSI2 는 Wilder 방식(기간 2).
 """
@@ -67,8 +68,8 @@ def next_state(prev_state: str | None, prev_weight: int, night: bool, rsi: float
         return DAY, 100                          # 사냥 중 선 회복도 청산 없이 낮
     if rsi < HUNT_FULL:                          # 밤이 되는 날에도 바로 사냥
         return HUNT, 100
-    if rsi < HUNT_HALF:                          # 100% 였어도 5~15 로 올라오면 50% 로 줄임
-        return HUNT, 50
+    if rsi < HUNT_HALF:                          # 5~15: 50%. 이미 사냥 100% 면 그대로 100% (줄이지 않음)
+        return HUNT, (100 if prev_state == HUNT and prev_weight >= 100 else 50)
     if prev_state == HUNT:
         if rsi > HUNT_EXIT:
             return NIGHT, 0

@@ -36,7 +36,7 @@ var TQHD = (function () {
   function nextState(prevState, prevWeight, night, rsi) {
     if (!night) return { state: DAY, weight: 100 };               // 사냥 중 선 회복도 청산 없이 낮
     if (rsi < HUNT_FULL) return { state: HUNT, weight: 100 };
-    if (rsi < HUNT_HALF) return { state: HUNT, weight: 50 };      // 100% 에서 5~15 로 올라오면 50%
+    if (rsi < HUNT_HALF) return { state: HUNT, weight: prevState === HUNT && prevWeight >= 100 ? 100 : 50 };   // 5~15: 50%. 이미 100% 면 유지
     if (prevState === HUNT) {
       if (rsi > HUNT_EXIT) return { state: NIGHT, weight: 0 };
       return { state: HUNT, weight: prevWeight };                 // 15~50: 직전 비중 유지
