@@ -89,17 +89,50 @@ def completed_sessions(index: pd.DatetimeIndex, now: datetime) -> pd.DatetimeInd
 
 
 # ── 시세 받기 ───────────────────────────────────
-def fetch_daily(symbol: str, start: str = HISTORY_START) -> pd.Series:
-    import yfinance as yf
-    df = yf.download(symbol, start=start, auto_adjust=True, progress=False, threads=False)
-    if df is None or df.empty:
-        raise RuntimeError(f"{symbol} 일봉을 받지 못했습니다")
+def _close_series(df) -> pd.Series:
     s = df["Close"]
     if isinstance(s, pd.DataFrame):
         s = s.iloc[:, 0]
     s = s.dropna()
     s.index = pd.DatetimeIndex(s.index).tz_localize(None).normalize()
     return s.astype(float)
+
+
+def last_closed_session(now: datetime, start=None) -> pd.Timestamp:
+    """달력상 마감이 지난 마지막 거래일 (자정 Timestamp, tz 없음)."""
+    sch = schedule(start or (now.date() - timedelta(days=14)), now.date() + timedelta(days=1))
+    closed = sch.index[sch["market_close"] <= pd.Timestamp(now)]
+    return pd.Timestamp(closed[-1]).normalize()
+
+
+def fill_missing_last(s: pd.Series, want: pd.Timestamp, recent: pd.Series | None) -> pd.Series:
+    """일봉 끝에 달력상 끝난 마지막 거래일(want)이 없으면, 따로 받은 최근 며칠(recent)에서 그 뒤 날짜만 덧붙인다.
+    (2026-12 자동 갱신이 날마다 하루씩 늦게 나온 문제: 러너에서 받은 전체 일봉에 마지막 날이 빠짐 → 짧은 기간으로 다시 받음)
+    덧붙이는 건 기존 마지막 날짜 뒤뿐이고, 기존 값은 안 바꾼다."""
+    if want in s.index or recent is None or recent.empty:
+        return s
+    extra = recent[(recent.index > s.index[-1]) & (recent.index <= want)]
+    return pd.concat([s, extra]) if len(extra) else s
+
+
+def fetch_daily(symbol: str, start: str = HISTORY_START, now: datetime | None = None) -> pd.Series:
+    import yfinance as yf
+    df = yf.download(symbol, start=start, auto_adjust=True, progress=False, threads=False)
+    if df is None or df.empty:
+        raise RuntimeError(f"{symbol} 일봉을 받지 못했습니다")
+    s = _close_series(df)
+    if now is not None:
+        want = last_closed_session(now)
+        if want not in s.index:
+            print(f"{symbol}: 일봉 끝 {s.index[-1].date()} · 끝난 거래일 {want.date()} 빠짐 → 최근 5일 다시 받기")
+            try:
+                r = yf.Ticker(symbol).history(period="5d", interval="1d", auto_adjust=True)
+                s = fill_missing_last(s, want, _close_series(r) if r is not None and not r.empty else None)
+            except Exception as e:  # noqa: BLE001
+                print(f"{symbol}: 다시 받기 실패:", e)
+            if want not in s.index:
+                print(f"경고: {symbol} {want.date()} 종가가 아직 없음 — 이번 기록은 {s.index[-1].date()} 기준 (다음 실행에서 채움)")
+    return s
 
 
 def nq_at_close(close_utc: pd.Timestamp):
@@ -154,7 +187,7 @@ def compute(closes: pd.Series) -> pd.DataFrame:
     for i in range(n):
         if math.isnan(sma200[i]) or math.isnan(rsi[i]):
             continue
-        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i])
+        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i], T.is_harvest(c[i], sma200[i]))
         state[i], weight[i] = s, w
         prev_s, prev_w = s, w
     return pd.DataFrame({"close": c, "sma50": sma50, "sma200": sma200, "rsi2": rsi,
@@ -180,7 +213,7 @@ def night_ratio(frame: pd.DataFrame) -> dict:
     out = {}
     for k, n in (("1m", 21), ("3m", 63), ("12m", 252)):
         tail = st.iloc[-n:]
-        out[k] = round(float((tail != T.DAY).mean()) * 100, 1)
+        out[k] = round(float((~tail.isin([T.DAY, T.HARVEST])).mean()) * 100, 1)   # 수확(낮 50%)은 밤이 아님
     return out
 
 
@@ -220,7 +253,7 @@ def build_state(qqq: pd.Series, tqqq: pd.Series, now: datetime, nq=None, fx=None
                    for d, r in frame.iloc[-RECENT_DAYS:].iterrows()],
         "calendar": calendar_block(as_of),
         "params": {"fast": T.FAST, "slow": T.SLOW, "hunt_half": T.HUNT_HALF,
-                   "hunt_full": T.HUNT_FULL, "hunt_exit": T.HUNT_EXIT},
+                   "hunt_full": T.HUNT_FULL, "hunt_exit": T.HUNT_EXIT, "harvest_k": T.HARVEST_K},
     }
     return state, frame
 
@@ -291,8 +324,8 @@ def main(argv=None):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
-    qqq = fetch_daily("QQQ")
-    tqqq = fetch_daily("TQQQ", start="2010-01-01")
+    qqq = fetch_daily("QQQ", now=now)
+    tqqq = fetch_daily("TQQQ", start="2010-01-01", now=now)
     qqq_done = qqq.loc[completed_sessions(qqq.index, now)]
     as_of = qqq_done.index[-1].date()
     close_utc = schedule(as_of, as_of)["market_close"].iloc[0].tz_convert("UTC")

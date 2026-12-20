@@ -13,9 +13,9 @@ var TQHD_CHART = (function () {
 
   var BG = "#16191f", TEXT = "#ecebe8", MUTED = "#858a94";
   var C50 = "#e0b44c", C200 = "#6f8cff", HUNT = "#ff9a5c", HUNT_FULL = "#ff7a45";
-  var BAND = { day: "rgba(125,109,54,0.18)", night: "rgba(51,58,102,0.18)", hunt50: "rgba(125,70,40,0.18)", hunt100: "rgba(176,88,44,0.18)" };
+  var BAND = { harvest: "rgba(110,140,60,0.20)", day: "rgba(125,109,54,0.18)", night: "rgba(51,58,102,0.18)", hunt50: "rgba(125,70,40,0.18)", hunt100: "rgba(176,88,44,0.18)" };
   var RANGE_BARS = { "3m": 63, "6m": 126, "1y": 252 };
-  var EMOJI = { day: "☀️", night: "🌙", hunt: "🏹" };
+  var EMOJI = { harvest: "🌾", day: "☀️", night: "🌙", hunt: "🏹" };
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
   var VIEW_KEY = "tqhd.chartView", RANGE_KEY = "tqhd.chartRange";
 
@@ -133,7 +133,12 @@ var TQHD_CHART = (function () {
     var r = original();
     if (!r || !ctx) return r;
     var lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
-    ctx.lines.forEach(function (l) { var p = view === "tqqq" ? l.tqqq : l.qqq; if (isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); } });
+    var top = hi;
+    ctx.lines.forEach(function (l) {
+      var p = view === "tqqq" ? l.tqqq : l.qqq;
+      if (l.key === "harvest" && p > top * 1.1) return;         // 🌾 수확선이 멀면(10% 넘게 위) 화면 범위를 늘리지 않음
+      if (isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+    });
     r.priceRange = { minValue: lo, maxValue: hi };
     return r;
   }
@@ -224,7 +229,8 @@ var TQHD_CHART = (function () {
 
   var STYLE = {
     sma50: { color: C50, dash: "Solid" }, sma200: { color: C200, dash: "Solid" },
-    hunt_half: { color: HUNT, dash: "Dotted" }, hunt_full: { color: HUNT_FULL, dash: "Dotted" }, hunt_exit: { color: MUTED, dash: "Dotted" }
+    hunt_half: { color: HUNT, dash: "Dotted" }, hunt_full: { color: HUNT_FULL, dash: "Dotted" }, hunt_exit: { color: MUTED, dash: "Dotted" },
+    harvest: { color: "#8fc46a", dash: "Dashed" }
   };
   function pct1(x) { if (x == null || !isFinite(x)) return "–"; var v = x * 100; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
   function fade(hex, a) {
@@ -296,7 +302,7 @@ var TQHD_CHART = (function () {
     return null;
   }
   function usd(x) { return x == null || !isFinite(x) ? "–" : "$" + x.toFixed(2); }
-  function word(s, w) { return s === "day" ? "낮" : s === "night" ? "밤" : s === "hunt" ? "사냥 " + w + "%" : "–"; }
+  function word(s, w) { return s === "harvest" ? "수확" : s === "day" ? "낮" : s === "night" ? "밤" : s === "hunt" ? "사냥 " + w + "%" : "–"; }
 
   function tip(param) {
     var box = el.tipEl;

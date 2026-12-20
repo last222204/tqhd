@@ -6,7 +6,7 @@ import pytest
 
 import tqhd as T
 import update_state as U
-from test_rules import RULE2
+from test_rules import HARVEST_RULE, HV, RULE2
 from test_rules import base as rbase
 
 TOL = 1e-9
@@ -39,6 +39,7 @@ def test_python_js_same_on_last_60_days(prices, js):
         for key, tg in (("hunt_half", 15.0), ("hunt_full", 5.0), ("hunt_exit", 50.0)):
             pyp = T.rsi_price(base["qqq_prev_close"], base["wilder_avg_gain"], base["wilder_avg_loss"], tg)
             assert abs(jl[key] - pyp) <= TOL
+        assert abs(jl["harvest"] - T.harvest_price(base["sum_prev_199"])) <= TOL
         checked += 1
     assert checked == 60
 
@@ -55,6 +56,27 @@ def test_js_wilder_step_matches_python_known_values(js):
 @pytest.mark.parametrize("prev, w, night, rsi, expect", RULE2)
 def test_js_rule2_same_as_python(js, prev, w, night, rsi, expect):
     assert js("nextState", prev, w, night, rsi) == {"state": expect[0], "weight": expect[1]}
+
+
+@pytest.mark.parametrize("prev, w, night, rsi, hv, expect", HARVEST_RULE)
+def test_js_harvest_rule_same_as_python(js, prev, w, night, rsi, hv, expect):
+    assert js("nextState", prev, w, night, rsi, hv) == {"state": expect[0], "weight": expect[1]}
+
+
+@pytest.mark.parametrize("prev, w", [("day", 100), ("harvest", 50), ("hunt", 100), ("hunt", 50), ("night", 0)])
+@pytest.mark.parametrize("price", [119.99, 120.0, 120.0000001, 120.01, 130.0])
+def test_js_harvest_evaluate_same_as_python(js, prev, w, price):
+    b = rbase(prev, w, s199=HV)
+    jv, pv = js("evaluate", b, price), T.evaluate(b, price)
+    assert (jv["state"], jv["weight"], jv["harvest"]) == (pv["state"], pv["weight"], pv["harvest"])
+
+
+def test_js_harvest_cent_is_lowest_harvest_cent(js):
+    for s199 in (HV, 136673.2, 99400.0, 123456.789):
+        c = js("harvestCent", s199)
+        b = rbase("day", 100, s199=s199)
+        assert T.evaluate(b, c)["state"] == "harvest" and T.evaluate(b, round(c - 0.01, 2))["state"] == "day", s199
+    assert js("harvestCent", 136673.2) == 824.99                  # 12/18 기준 다음 종가 수확선
 
 
 @pytest.mark.parametrize("s199, price, night", [

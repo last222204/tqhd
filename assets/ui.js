@@ -3,17 +3,18 @@
 var TQHD_UI = (function () {
   "use strict";
 
-  var EMOJI = { day: "☀️", night: "🌙", hunt: "🏹" };
+  var EMOJI = { harvest: "🌾", day: "☀️", night: "🌙", hunt: "🏹" };
 
   function word(s, w) {
+    if (s === "harvest") return "수확";
     if (s === "day") return "낮";
     if (s === "night") return "밤";
     if (s === "hunt") return "사냥 " + w + "%";
     return "–";
   }
 
-  /* 상태가 뜻하는 TQQQ 비중 (낮 100, 밤 0, 사냥은 그 비중) */
-  function weightOf(s, w) { return s === "day" ? 100 : s === "hunt" ? w : 0; }
+  /* 상태가 뜻하는 TQQQ 비중 (낮 100, 수확 50, 밤 0, 사냥은 그 비중) */
+  function weightOf(s, w) { return s === "day" ? 100 : s === "harvest" ? 50 : s === "hunt" ? w : 0; }
 
   /* 직전 거래일 상태 → 오늘 상태 의 전환만으로 할 일을 낸다 (보유 여부는 가정하지 않음). */
   function todo(prev, cur) {
@@ -21,6 +22,7 @@ var TQHD_UI = (function () {
     if (d === 0) return { text: b === 0 ? "할 일 없음" : "보유 유지", kind: "hold" };
     if (d > 0) {
       if (a === 0) return { text: b === 100 ? "TQQQ 전액 매수" : "TQQQ 절반 매수", kind: "buy" };
+      if (prev.state === "harvest") return { text: "TQQQ 전량 매수 (현금 전부)", kind: "buy" };   // 🌾 수확 → ☀️ 낮
       return { text: "TQQQ 절반 추가 매수", kind: "buy" };
     }
     return { text: b === 0 ? "전량 매도" : "절반 매도", kind: "sell" };

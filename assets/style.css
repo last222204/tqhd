@@ -13,6 +13,7 @@
   --up: #3ecf8e;
   --down: #ff6b6b;
   /* 상태 배경 톤 */
+  --t-harvest: #1a1f14; --t-harvest-line: #36422a;
   --t-day: #211e14;   --t-day-line: #3b3522;
   --t-night: #161a2a; --t-night-line: #293050;
   --t-hunt: #23170f;  --t-hunt-line: #47301f;
@@ -81,6 +82,7 @@ details summary::-webkit-details-marker { display: none; }
 .mascot { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
 .mascot[hidden] { display: none; }
 .mascot img { width: 64px; height: 64px; border-radius: 14px; display: block; }
+.banner.s-harvest { background: var(--t-harvest); border-color: var(--t-harvest-line); }
 .banner.s-day { background: var(--t-day); border-color: var(--t-day-line); }
 .banner.s-night { background: var(--t-night); border-color: var(--t-night-line); }
 .banner.s-hunt { background: var(--t-hunt); border-color: var(--t-hunt-line); }
@@ -226,6 +228,7 @@ details summary::-webkit-details-marker { display: none; }
 .strip { display: flex; gap: 1px; margin-top: 8px; height: 28px; touch-action: none; cursor: pointer; }
 .strip .b { flex: 1 1 0; border-radius: 2px; }
 .b { display: inline-block; }
+.b-harvest { background: #5f7a36; }
 .b-day { background: #7d6d36; }
 .b-night { background: #333a66; }
 .b-hunt { background: #7d4628; }

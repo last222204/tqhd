@@ -1,9 +1,11 @@
-# 매일 한국시간 07:00 (UTC 22:00): 시세 받기 → 검사 → data/state.json · history.csv 커밋
+# 매일 한국시간 07:00 (UTC 22:00) + 11:30 (UTC 02:30) 두 번: 시세 받기 → 검사 → data/state.json · history.csv 커밋
+# 두 번째는 첫 실행이 늦게 돌거나(깃허브 예약 실행은 몇 시간 밀리기도 함) 마지막 날 종가를 못 받았을 때 채우는 용도. 바뀐 게 없으면 커밋 안 함.
 name: 매일 상태 갱신
 
 on:
   schedule:
     - cron: "0 22 * * *"
+    - cron: "30 2 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -19,6 +21,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 예약 실행이 줄 서 있다 돌면 앞 실행이 올린 커밋 위에서 시작(밀린 SHA 말고 지금 main)
 
       - uses: actions/setup-python@v5
         with:

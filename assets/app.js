@@ -61,8 +61,9 @@
     if (!s || mascotFailed[s]) { pic.hidden = true; mascotState = s; return; }
     if (s === mascotState) return;
     mascotState = s;
-    $("mascotWebp").srcset = "assets/mascot-" + s + ".webp";
-    $("mascotImg").src = "assets/mascot-" + s + ".png";
+    var pic2 = s === "harvest" ? "day" : s;                  // 🌾 수확 전용 그림은 없음 → 낮 그림
+    $("mascotWebp").srcset = "assets/mascot-" + pic2 + ".webp";
+    $("mascotImg").src = "assets/mascot-" + pic2 + ".png";
   }
 
   // ── ① 가격 (TQQQ 왼쪽, QQQ 오른쪽) · 보기용: 판정과 무관 ──
@@ -162,8 +163,14 @@
   // 휴장 때 선물 '예상 시가'는 쓰지 않는다: 장중엔 실제 가격(v.card), 그 외엔 확정 종가 기준(T.card(state, null)).
   var NAME = {
     sma50: ["☀️ 50일선", null], sma200: ["☀️ 200일선", null],
-    hunt_half: ["🏹 절반 매수", "RSI2 15 아래"], hunt_full: ["🏹 전액 매수", "RSI2 5 아래"], hunt_exit: ["🌙 전부 매도", "RSI2 50 위"]
+    hunt_half: ["🏹 절반 매수", "RSI2 15 아래"], hunt_full: ["🏹 전액 매수", "RSI2 5 아래"], hunt_exit: ["🌙 전부 매도", "RSI2 50 위"],
+    harvest: ["🌾 절반 매도", "낮 + 200일선 × 1.2 초과"]
   };
+  // 🔥 전력 사냥(사냥 100%) 중엔 RSI2 5~15 도 100% 유지 → 15 선 이름을 "절반 매수"가 아니라 "100% 유지"로 (r44 b)
+  function nameOf(key) {
+    if (key === "hunt_half" && state && state.prev_state === "hunt" && state.prev_weight >= 100) return ["🔥 100% 유지", "RSI2 15 아래도 줄이지 않음"];
+    return NAME[key];
+  }
   function pc(p, d) { return '<div class="c"><div class="num">' + usd(p) + '</div><div class="num ' + cls(d) + '">' + arrowPct(d) + "</div></div>"; }
   function pline(sym, p, d) {
     return '<div class="pl"><span class="s">' + sym + '</span><span class="num">' + usd(p) + '</span><span class="num ' + cls(d) + '">' + pct(d) + "</span></div>";
@@ -222,12 +229,13 @@
     var by = {};
     c.rows.forEach(function (r) { by[r.key] = r; });
     function row(key) {
-      var r = by[key], nm = NAME[key];
+      var r = by[key], nm = nameOf(key);
       var sub = nm[1] || ("선 " + num(r.line, 2));
       return '<div class="tr"><div class="n"><span>' + nm[0] + "</span><small>" + sub + "</small></div>" +
         pc(r.tqqq, r.tqqq / tBase - 1) + pc(r.price, r.price / qBase - 1) + "</div>";
     }
     h += '<div class="tb"><div class="th"><span></span><span>TQQQ</span><span>QQQ</span></div>';
+    h += '<div class="grp">수확선 <small>낮인데 이 위로 마감하면 TQQQ 50%</small></div>' + row("harvest");
     h += '<div class="grp">낮 경계선 <small>하나라도 위면 낮</small></div>' + row("sma50") + row("sma200");
     h += '<div class="grp">사냥선 <small>밤(둘 다 아래)일 때만 씀</small></div>' + row("hunt_half") + row("hunt_full") + row("hunt_exit");
     h += "</div>";
@@ -238,7 +246,7 @@
   }
 
   // 차트에 넘길 값 (그리기만 chart.js 가 한다)
-  var SHORT = { sma50: "☀️50일", sma200: "☀️200일", hunt_half: "🏹절반", hunt_full: "🏹전액", hunt_exit: "🌙청산" };
+  var SHORT = { harvest: "🌾수확", sma50: "☀️50일", sma200: "☀️200일", hunt_half: "🏹절반", hunt_full: "🏹전액", hunt_exit: "🌙청산" };
   function chartCtx(v, c, qBase, tBase) {
     var live = null, gap = null, L = v.live;
     if (isLive(v) && L && L.ok) {
@@ -248,8 +256,9 @@
     if (v.mode === "gap" && v.gap && v.gap.ok && v.next) {
       gap = { date: v.next.date, qqq: v.gap.qqqOpen, tqqq: v.gap.tqqqOpen, rsi2: v.gap.eval.rsi2, state: v.gap.eval.state, weight: v.gap.eval.weight };
     }
+    var huntFull = state.prev_state === "hunt" && state.prev_weight >= 100;
     var lines = c.rows.map(function (r) {
-      return { key: r.key, name: SHORT[r.key], qqq: r.price, tqqq: r.tqqq, qPct: r.price / qBase - 1, tPct: r.tqqq / tBase - 1 };
+      return { key: r.key, name: r.key === "hunt_half" && huntFull ? "🔥유지" : SHORT[r.key], qqq: r.price, tqqq: r.tqqq, qPct: r.price / qBase - 1, tPct: r.tqqq / tBase - 1 };
     });
     return { rows: chartData.rows, asOf: chartData.as_of, live: live, gap: gap, lines: lines,
              curState: live ? live.state : v.confirmed.state };
@@ -319,7 +328,7 @@
     });
     h += '</div><div class="ends num"><span>' + md(rs[0].date) + "</span><span>" + md(rs[rs.length - 1].date) + "</span></div>";
     h += '<div class="pick">' + histLine(rs[histSel]) + "</div>";
-    h += '<div class="keys"><span class="b b-day"></span>낮<span class="b b-night"></span>밤<span class="b b-hunt"></span>사냥 50%<span class="b b-hunt full"></span>사냥 100%</div>';
+    h += '<div class="keys"><span class="b b-harvest"></span>수확<span class="b b-day"></span>낮<span class="b b-night"></span>밤<span class="b b-hunt"></span>사냥 50%<span class="b b-hunt full"></span>사냥 100%</div>';
     $("hist").innerHTML = h;
   }
   function pickAt(x, y) {
@@ -405,6 +414,7 @@
     $("infoBody").innerHTML =
       "<p><b>판정</b> 장중 상태는 참고용. 주문은 마감 직전 종가로 판단한다. 장중에 선을 넘었다가 종가에 되돌아오는 경우가 있다.</p>" +
       "<p><b>룰</b> 50·200일선 하나라도 위(초과) = 낮(TQQQ 100%), 둘 다 같거나 아래 = 밤(현금). 밤의 비중은 RSI2: 5 미만 100%, 5~15 50%(이미 100%면 100% 유지), 15~50 직전 유지(사냥 중), 50 초과 전량 매도. 한번 올린 비중은 50 초과까지 안 줄임. 사냥 중 선 회복 = 청산 없이 낮. RSI2 = Wilder 기간 2.</p>" +
+      "<p><b>2026-12-20 규칙 추가: 🌾 수확</b> ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%. (200일선은 그 종가를 넣은 값, 같으면 낮. 수확선 = 1.2 × 직전 199개 합 ÷ 198.8)</p>" +
       "<p><b>가격</b> 이동평균·RSI2·$ 는 전부 배당조정(수정주가) 종가 기준이라 증권사 차트의 $ 와 다를 수 있다. 판단은 % 로. 기준선 표의 가격은 그 가격으로 마감하면 상태가 바뀌는 값('선 …'은 지금 이동평균 값).</p>" +
       "<p><b>맨 위 가격</b> 보기용 (판정은 정규장 가격·종가로만). 정규장 실시간 → 프리장·애프터장 체결(10분 안) → 선물 추정(≈, 가장 최근 체결 × NQ 지금 ÷ 그 시각 NQ 5분봉) → 확정 종가 순으로 되는 것을 쓴다. 큰 % 는 가장 최근 정규장 종가 대비.</p>" +
       "<p><b>추정</b> TQQQ 실시간 시세가 없으면 TQQQ = 전일 종가 × (1 + 3 × QQQ 변화율)로 추정하고 '추정'이라고 표시한다. 기준선 표의 TQQQ 값도 같은 식이다.</p>" +
