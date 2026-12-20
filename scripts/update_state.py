@@ -187,7 +187,7 @@ def compute(closes: pd.Series) -> pd.DataFrame:
     for i in range(n):
         if math.isnan(sma200[i]) or math.isnan(rsi[i]):
             continue
-        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i], T.is_harvest(c[i], sma200[i]))
+        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i], T.is_shade(c[i], sma200[i]))
         state[i], weight[i] = s, w
         prev_s, prev_w = s, w
     return pd.DataFrame({"close": c, "sma50": sma50, "sma200": sma200, "rsi2": rsi,
@@ -213,7 +213,7 @@ def night_ratio(frame: pd.DataFrame) -> dict:
     out = {}
     for k, n in (("1m", 21), ("3m", 63), ("12m", 252)):
         tail = st.iloc[-n:]
-        out[k] = round(float((~tail.isin([T.DAY, T.HARVEST])).mean()) * 100, 1)   # 수확(낮 50%)은 밤이 아님
+        out[k] = round(float((~tail.isin([T.DAY, T.SHADE])).mean()) * 100, 1)   # 그늘(낮 50%)은 밤이 아님
     return out
 
 
@@ -253,7 +253,7 @@ def build_state(qqq: pd.Series, tqqq: pd.Series, now: datetime, nq=None, fx=None
                    for d, r in frame.iloc[-RECENT_DAYS:].iterrows()],
         "calendar": calendar_block(as_of),
         "params": {"fast": T.FAST, "slow": T.SLOW, "hunt_half": T.HUNT_HALF,
-                   "hunt_full": T.HUNT_FULL, "hunt_exit": T.HUNT_EXIT, "harvest_k": T.HARVEST_K},
+                   "hunt_full": T.HUNT_FULL, "hunt_exit": T.HUNT_EXIT, "shade_k": T.SHADE_K},
     }
     return state, frame
 

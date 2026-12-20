@@ -157,70 +157,70 @@ def test_cross_price_round_trip():
     assert T.evaluate(b, lower)["state"] == NIGHT                # 정확히 그 가격 = 선과 같음 → 밤
 
 
-# ── 2026-12-20 규칙 추가: 🌾 수확 — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%. ──
-# 직전 199개 합 19880 → 종가 120 이면 200일선 100, 1.2 × 100 = 120 (같음 = 수확 아님). 수확선 = 1.2 × 19880 ÷ 198.8 = 120
-HARVEST = T.HARVEST
+# ── 2026-12-20 규칙 추가: ⛱️ 그늘 — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%. ──
+# 직전 199개 합 19880 → 종가 120 이면 200일선 100, 1.2 × 100 = 120 (같음 = 그늘 아님). 그늘선 = 1.2 × 19880 ÷ 198.8 = 120
+SHADE = T.SHADE
 HV = 19880.0
 
-HARVEST_RULE = [                                                  # (직전, 비중, 밤?, RSI2, 수확?) → 결과
-    (DAY, 100, False, 80, True, (HARVEST, 50)),                   # 1. 낮 100% → 선 위 → 수확 50%
+SHADE_RULE = [                                                  # (직전, 비중, 밤?, RSI2, 그늘?) → 결과
+    (DAY, 100, False, 80, True, (SHADE, 50)),                   # 1. 낮 100% → 선 위 → 그늘 50%
     (DAY, 100, False, 80, False, (DAY, 100)),
-    (HARVEST, 50, False, 60, False, (DAY, 100)),                  # 3. 수확 → 선 아래 → 낮 100%
-    (HARVEST, 50, True, 30, False, (NIGHT, 0)),                   # 4. 수확 → 두 선 아래 → 밤 0%
-    (HARVEST, 50, True, 10, False, (HUNT, 50)),                   #    (그날 RSI2 < 15 면 바로 사냥)
-    (HARVEST, 50, False, 90, True, (HARVEST, 50)),                # 8. 수확 지속 → 그대로
-    (HUNT, 100, False, 3, True, (HARVEST, 50)),                   # 6. 전력 사냥 중 선 회복 + 수확선 위 → 50%
-    (HUNT, 50, False, 40, True, (HARVEST, 50)),
+    (SHADE, 50, False, 60, False, (DAY, 100)),                  # 3. 그늘 → 선 아래 → 낮 100%
+    (SHADE, 50, True, 30, False, (NIGHT, 0)),                   # 4. 그늘 → 두 선 아래 → 밤 0%
+    (SHADE, 50, True, 10, False, (HUNT, 50)),                   #    (그날 RSI2 < 15 면 바로 사냥)
+    (SHADE, 50, False, 90, True, (SHADE, 50)),                # 8. 그늘 지속 → 그대로
+    (HUNT, 100, False, 3, True, (SHADE, 50)),                   # 6. 전력 사냥 중 선 회복 + 그늘선 위 → 50%
+    (HUNT, 50, False, 40, True, (SHADE, 50)),
     (HUNT, 100, False, 3, False, (DAY, 100)),
-    (NIGHT, 0, False, 70, True, (HARVEST, 50)),
+    (NIGHT, 0, False, 70, True, (SHADE, 50)),
 ]
 
 
-@pytest.mark.parametrize("prev, w, night, rsi, hv, expect", HARVEST_RULE)
-def test_harvest_next_state(prev, w, night, rsi, hv, expect):
+@pytest.mark.parametrize("prev, w, night, rsi, hv, expect", SHADE_RULE)
+def test_shade_next_state(prev, w, night, rsi, hv, expect):
     assert T.next_state(prev, w, night, rsi, hv) == expect
 
 
-def test_harvest_1_day_just_above_line():
+def test_shade_1_day_just_above_line():
     e = T.evaluate(base(DAY, 100, s199=HV), 120.01)
-    assert e["harvest"] and (e["state"], e["weight"]) == (HARVEST, 50)
+    assert e["shade"] and (e["state"], e["weight"]) == (SHADE, 50)
 
 
-def test_harvest_2_equal_is_day():
+def test_shade_2_equal_is_day():
     e = T.evaluate(base(DAY, 100, s199=HV), 120.0)
-    assert e["sma200"] == 100.0 and not e["harvest"] and (e["state"], e["weight"]) == (DAY, 100)
+    assert e["sma200"] == 100.0 and not e["shade"] and (e["state"], e["weight"]) == (DAY, 100)
 
 
-def test_harvest_3_back_below_is_day():
-    e = T.evaluate(base(HARVEST, 50, s199=HV), 119.99)
+def test_shade_3_back_below_is_day():
+    e = T.evaluate(base(SHADE, 50, s199=HV), 119.99)
     assert (e["state"], e["weight"]) == (DAY, 100)
 
 
-def test_harvest_4_both_lines_in_one_day_is_night():
-    e = T.evaluate(base(HARVEST, 50, ag=40.0, al=0.5, s199=HV), 95.0)
+def test_shade_4_both_lines_in_one_day_is_night():
+    e = T.evaluate(base(SHADE, 50, ag=40.0, al=0.5, s199=HV), 95.0)
     assert e["night"] and e["rsi2"] > 15 and (e["state"], e["weight"]) == (NIGHT, 0)
 
 
-def test_harvest_6_fullhunt_recovery_above_line():
+def test_shade_6_fullhunt_recovery_above_line():
     e = T.evaluate(base(HUNT, 100, s199=HV), 130.0)
-    assert (e["state"], e["weight"]) == (HARVEST, 50)
+    assert (e["state"], e["weight"]) == (SHADE, 50)
 
 
-def test_harvest_7_price_solves_line():
-    h = T.harvest_price(HV)
+def test_shade_7_price_solves_line():
+    h = T.shade_price(HV)
     assert h == pytest.approx(120.0, abs=1e-12)
     b = base(DAY, 100, s199=HV)
-    assert T.evaluate(b, 120.0)["state"] == DAY and T.evaluate(b, 120.01)["state"] == HARVEST
-    b2 = base(DAY, 100, s199=136673.2)                            # 12/18 직전 199개 합(686.80 × 199) → 수확선 824.99
-    assert T.evaluate(b2, 824.98)["state"] == DAY and T.evaluate(b2, 824.99)["state"] == HARVEST
+    assert T.evaluate(b, 120.0)["state"] == DAY and T.evaluate(b, 120.01)["state"] == SHADE
+    b2 = base(DAY, 100, s199=136673.2)                            # 12/18 직전 199개 합(686.80 × 199) → 그늘선 824.99
+    assert T.evaluate(b2, 824.98)["state"] == DAY and T.evaluate(b2, 824.99)["state"] == SHADE
 
 
-def test_harvest_8_streak_keeps_50_no_extra_change():
-    """꾸준히 오르는 가짜 계열: 수확이 여러 날 이어져도 비중은 50 그대로(매일 리밸런싱 없음 = 상태·비중이 안 바뀌면 할 일 없음)."""
+def test_shade_8_streak_keeps_50_no_extra_change():
+    """꾸준히 오르는 가짜 계열: 그늘이 여러 날 이어져도 비중은 50 그대로(매일 리밸런싱 없음 = 상태·비중이 안 바뀌면 할 일 없음)."""
     import pandas as pd
     import update_state as U
     idx = pd.bdate_range("2024-01-01", periods=320)
     q = pd.Series([300 * 1.003 ** i for i in range(320)], index=idx)
     f = U.compute(q)
     tail = f.iloc[-30:]
-    assert (tail["state"] == HARVEST).all() and (tail["weight"] == 50).all()
+    assert (tail["state"] == SHADE).all() and (tail["weight"] == 50).all()

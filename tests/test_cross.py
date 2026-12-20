@@ -6,7 +6,7 @@ import pytest
 
 import tqhd as T
 import update_state as U
-from test_rules import HARVEST_RULE, HV, RULE2
+from test_rules import SHADE_RULE, HV, RULE2
 from test_rules import base as rbase
 
 TOL = 1e-9
@@ -39,7 +39,7 @@ def test_python_js_same_on_last_60_days(prices, js):
         for key, tg in (("hunt_half", 15.0), ("hunt_full", 5.0), ("hunt_exit", 50.0)):
             pyp = T.rsi_price(base["qqq_prev_close"], base["wilder_avg_gain"], base["wilder_avg_loss"], tg)
             assert abs(jl[key] - pyp) <= TOL
-        assert abs(jl["harvest"] - T.harvest_price(base["sum_prev_199"])) <= TOL
+        assert abs(jl["shade"] - T.shade_price(base["sum_prev_199"])) <= TOL
         checked += 1
     assert checked == 60
 
@@ -58,25 +58,25 @@ def test_js_rule2_same_as_python(js, prev, w, night, rsi, expect):
     assert js("nextState", prev, w, night, rsi) == {"state": expect[0], "weight": expect[1]}
 
 
-@pytest.mark.parametrize("prev, w, night, rsi, hv, expect", HARVEST_RULE)
-def test_js_harvest_rule_same_as_python(js, prev, w, night, rsi, hv, expect):
+@pytest.mark.parametrize("prev, w, night, rsi, hv, expect", SHADE_RULE)
+def test_js_shade_rule_same_as_python(js, prev, w, night, rsi, hv, expect):
     assert js("nextState", prev, w, night, rsi, hv) == {"state": expect[0], "weight": expect[1]}
 
 
-@pytest.mark.parametrize("prev, w", [("day", 100), ("harvest", 50), ("hunt", 100), ("hunt", 50), ("night", 0)])
+@pytest.mark.parametrize("prev, w", [("day", 100), ("shade", 50), ("hunt", 100), ("hunt", 50), ("night", 0)])
 @pytest.mark.parametrize("price", [119.99, 120.0, 120.0000001, 120.01, 130.0])
-def test_js_harvest_evaluate_same_as_python(js, prev, w, price):
+def test_js_shade_evaluate_same_as_python(js, prev, w, price):
     b = rbase(prev, w, s199=HV)
     jv, pv = js("evaluate", b, price), T.evaluate(b, price)
-    assert (jv["state"], jv["weight"], jv["harvest"]) == (pv["state"], pv["weight"], pv["harvest"])
+    assert (jv["state"], jv["weight"], jv["shade"]) == (pv["state"], pv["weight"], pv["shade"])
 
 
-def test_js_harvest_cent_is_lowest_harvest_cent(js):
+def test_js_shade_cent_is_lowest_shade_cent(js):
     for s199 in (HV, 136673.2, 99400.0, 123456.789):
-        c = js("harvestCent", s199)
+        c = js("shadeCent", s199)
         b = rbase("day", 100, s199=s199)
-        assert T.evaluate(b, c)["state"] == "harvest" and T.evaluate(b, round(c - 0.01, 2))["state"] == "day", s199
-    assert js("harvestCent", 136673.2) == 824.99                  # 12/18 기준 다음 종가 수확선
+        assert T.evaluate(b, c)["state"] == "shade" and T.evaluate(b, round(c - 0.01, 2))["state"] == "day", s199
+    assert js("shadeCent", 136673.2) == 824.99                  # 12/18 기준 다음 종가 그늘선
 
 
 @pytest.mark.parametrize("s199, price, night", [
@@ -233,14 +233,14 @@ def test_dst_aware_et_date(js):
     assert js("fmtKst", ms(2026, 11, 26, 15, 0)) == "11/27 00:00"
 
 
-def test_js_changes_harvest_uses_cents(js):
-    """기준선 '올라가면 🌾 수확' 칸 = 수확이 켜지는 가장 낮은 센트, 수확 중 '내려가면' 칸 = 그 1센트 아래 (12/18 기준 824.99 / 824.98)."""
+def test_js_changes_shade_uses_cents(js):
+    """기준선 '올라가면 ⛱️ 그늘' 칸 = 그늘이 켜지는 가장 낮은 센트, 그늘 중 '내려가면' 칸 = 그 1센트 아래 (12/18 기준 824.99 / 824.98)."""
     b = rbase("day", 100, s199=136673.2)
     b["sum_prev_49"] = 676.64 * 49
     b["qqq_prev_close"] = 677.9
     up = js("changes", b, 700.0)["up"]
-    assert up["state"] == "harvest" and up["price"] == 824.99
-    assert T.evaluate(b, up["price"])["state"] == "harvest" and T.evaluate(b, 824.98)["state"] == "day"
-    bh = dict(b, prev_state="harvest", prev_weight=50)
+    assert up["state"] == "shade" and up["price"] == 824.99
+    assert T.evaluate(b, up["price"])["state"] == "shade" and T.evaluate(b, 824.98)["state"] == "day"
+    bh = dict(b, prev_state="shade", prev_weight=50)
     down = js("changes", bh, 830.0)["down"]
     assert down["state"] == "day" and down["price"] == 824.98

@@ -5,8 +5,8 @@ var TQHD = (function () {
   "use strict";
 
   var FAST = 50, SLOW = 200, HUNT_HALF = 15, HUNT_FULL = 5, HUNT_EXIT = 50;
-  var HARVEST_K = 1.2;   // 2026-12-20 규칙 추가: 🌾 수확 — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%.
-  var DAY = "day", NIGHT = "night", HUNT = "hunt", HARVEST = "harvest";
+  var SHADE_K = 1.2;   // 2026-12-20 규칙 추가: ⛱️ 그늘 — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%.
+  var DAY = "day", NIGHT = "night", HUNT = "hunt", SHADE = "shade";
 
   // 실시간 값이 '지금 값'으로 인정되는 최대 나이
   var QQQ_MAX_AGE = 5 * 60 * 1000;          // 장중 QQQ: 5분
@@ -34,11 +34,11 @@ var TQHD = (function () {
   /* 두 선 다 같거나 아래(<=)면 밤. 하나라도 위(>)면 낮. */
   function isNight(price, smaFast, smaSlow) { return price <= smaFast && price <= smaSlow; }
 
-  /* 종가가 (그 종가를 넣은) 200일선 × 1.2 보다 높으면(>) 수확. 같으면 아님 */
-  function isHarvest(price, smaSlow) { return price > HARVEST_K * smaSlow; }
+  /* 종가가 (그 종가를 넣은) 200일선 × 1.2 보다 높으면(>) 그늘. 같으면 아님 */
+  function isShade(price, smaSlow) { return price > SHADE_K * smaSlow; }
 
-  function nextState(prevState, prevWeight, night, rsi, harvest) {
-    if (!night) return harvest ? { state: HARVEST, weight: 50 } : { state: DAY, weight: 100 };   // 사냥 중 선 회복도 청산 없이 낮(수확선 위면 50%)
+  function nextState(prevState, prevWeight, night, rsi, shade) {
+    if (!night) return shade ? { state: SHADE, weight: 50 } : { state: DAY, weight: 100 };   // 사냥 중 선 회복도 청산 없이 낮(그늘선 위면 50%)
     if (rsi < HUNT_FULL) return { state: HUNT, weight: 100 };
     if (rsi < HUNT_HALF) return { state: HUNT, weight: prevState === HUNT && prevWeight >= 100 ? 100 : 50 };   // 5~15: 50%. 이미 100% 면 유지
     if (prevState === HUNT) {
@@ -52,18 +52,18 @@ var TQHD = (function () {
     var s50 = liveSma(base.sum_prev_49, FAST, price);
     var s200 = liveSma(base.sum_prev_199, SLOW, price);
     var r = rsiStep(base.qqq_prev_close, base.wilder_avg_gain, base.wilder_avg_loss, price);
-    var night = isNight(price, s50, s200), harvest = isHarvest(price, s200);
-    var st = nextState(base.prev_state, base.prev_weight, night, r.rsi, harvest);
-    return { sma50: s50, sma200: s200, rsi2: r.rsi, night: night, harvest: harvest, state: st.state, weight: st.weight };
+    var night = isNight(price, s50, s200), shade = isShade(price, s200);
+    var st = nextState(base.prev_state, base.prev_weight, night, r.rsi, shade);
+    return { sma50: s50, sma200: s200, rsi2: r.rsi, night: night, shade: shade, state: st.state, weight: st.weight };
   }
 
   // ── 임계 가격 ─────────────────────────────────
   function crossPrice(sumPrev, n) { return sumPrev / (n - 1); }
-  /* 수확선: 종가 > 1.2 × (직전 199개 합 + 종가) ÷ 200 ⇔ 종가 > 1.2 × 직전 199개 합 ÷ 198.8 */
-  function harvestPrice(sumPrev199) { return HARVEST_K * sumPrev199 / (SLOW - HARVEST_K); }
-  /* 화면용: 수확이 켜지는 가장 낮은 센트(올림). 그 센트는 수확, 1센트 아래는 아님 */
-  function harvestCent(sumPrev199) {
-    var h = harvestPrice(sumPrev199), on = function (p) { return p * (SLOW - HARVEST_K) > HARVEST_K * sumPrev199; };
+  /* 그늘선: 종가 > 1.2 × (직전 199개 합 + 종가) ÷ 200 ⇔ 종가 > 1.2 × 직전 199개 합 ÷ 198.8 */
+  function shadePrice(sumPrev199) { return SHADE_K * sumPrev199 / (SLOW - SHADE_K); }
+  /* 화면용: 그늘이 켜지는 가장 낮은 센트(올림). 그 센트는 그늘, 1센트 아래는 아님 */
+  function shadeCent(sumPrev199) {
+    var h = shadePrice(sumPrev199), on = function (p) { return p * (SLOW - SHADE_K) > SHADE_K * sumPrev199; };
     var c = Math.ceil(Math.round(h * 1e6) / 1e4) / 100, k;
     for (k = 0; k < 3 && !on(c); k++) c = Math.round(c * 100 + 1) / 100;
     for (k = 0; k < 3 && on(Math.round(c * 100 - 1) / 100); k++) c = Math.round(c * 100 - 1) / 100;
@@ -86,7 +86,7 @@ var TQHD = (function () {
       hunt_half: rsiPrice(c, g, l, HUNT_HALF),
       hunt_full: rsiPrice(c, g, l, HUNT_FULL),
       hunt_exit: rsiPrice(c, g, l, HUNT_EXIT),
-      harvest: harvestPrice(base.sum_prev_199)
+      shade: shadePrice(base.sum_prev_199)
     };
   }
 
@@ -108,10 +108,10 @@ var TQHD = (function () {
       e = evaluate(base, bps[i] * (1 + 1e-9));                 // 그 가격 바로 위
       if (!same(e, cur)) up = { price: bps[i], state: e.state, weight: e.weight };
     }
-    // 🌾 수확선은 센트로: 올라가 수확이 되는 가격 = 켜지는 가장 낮은 센트, 내려가 수확이 끝나는 가격 = 그 1센트 아래
-    var H = lv.harvest, hc = harvestCent(base.sum_prev_199), near = function (x) { return x && Math.abs(x.price - H) < 1e-9; };
-    if (near(up) && up.state === HARVEST) up.price = hc;
-    if (near(down) && cur.state === HARVEST) down.price = Math.round(hc * 100 - 1) / 100;
+    // ⛱️ 그늘선은 센트로: 올라가 그늘이 되는 가격 = 켜지는 가장 낮은 센트, 내려가 그늘이 끝나는 가격 = 그 1센트 아래
+    var H = lv.shade, hc = shadeCent(base.sum_prev_199), near = function (x) { return x && Math.abs(x.price - H) < 1e-9; };
+    if (near(up) && up.state === SHADE) up.price = hc;
+    if (near(down) && cur.state === SHADE) down.price = Math.round(hc * 100 - 1) / 100;
     return { down: down, up: up };
   }
 
@@ -186,13 +186,13 @@ var TQHD = (function () {
   }
 
   // ── 화면 내용 ─────────────────────────────────
-  var STATE_LABEL = { harvest: "🌾 수확", day: "☀️ 낮", night: "🌙 밤", hunt: "🏹 사냥" };
+  var STATE_LABEL = { shade: "⛱️ 그늘", day: "☀️ 낮", night: "🌙 밤", hunt: "🏹 사냥" };
   function stateText(s, w) {
     if (!s) return "–";
     return STATE_LABEL[s] + (s === HUNT ? " " + w + "%" : "");
   }
   function action(s, w) {
-    if (s === HARVEST) return "TQQQ 50% 보유";
+    if (s === SHADE) return "TQQQ 50% 보유";
     if (s === DAY) return "TQQQ 100% 보유";
     if (s === NIGHT) return "전액 현금";
     if (s === HUNT) return "TQQQ " + w + "% 보유";
@@ -437,7 +437,7 @@ var TQHD = (function () {
         row("hunt_half", "사냥 절반 (RSI2 15)", lv.hunt_half),
         row("hunt_full", "사냥 전액 (RSI2 5)", lv.hunt_full),
         row("hunt_exit", "사냥 청산 (RSI2 50)", lv.hunt_exit),
-        row("harvest", "수확선 (200일선 × 1.2)", harvestCent(base.sum_prev_199), e.sma200 * HARVEST_K)   // 수확이 켜지는 가장 낮은 센트
+        row("shade", "그늘선 (200일선 × 1.2)", shadeCent(base.sum_prev_199), e.sma200 * SHADE_K)   // 그늘이 켜지는 가장 낮은 센트
       ],
       changes: changes(base, p != null ? p : prev),
       basisIsPrev: p == null,
@@ -446,9 +446,9 @@ var TQHD = (function () {
   }
 
   return {
-    FAST: FAST, SLOW: SLOW, HUNT_HALF: HUNT_HALF, HUNT_FULL: HUNT_FULL, HUNT_EXIT: HUNT_EXIT, HARVEST_K: HARVEST_K,
-    rsiFrom: rsiFrom, rsiStep: rsiStep, liveSma: liveSma, isNight: isNight, isHarvest: isHarvest, nextState: nextState,
-    harvestPrice: harvestPrice, harvestCent: harvestCent,
+    FAST: FAST, SLOW: SLOW, HUNT_HALF: HUNT_HALF, HUNT_FULL: HUNT_FULL, HUNT_EXIT: HUNT_EXIT, SHADE_K: SHADE_K,
+    rsiFrom: rsiFrom, rsiStep: rsiStep, liveSma: liveSma, isNight: isNight, isShade: isShade, nextState: nextState,
+    shadePrice: shadePrice, shadeCent: shadeCent,
     evaluate: evaluate, crossPrice: crossPrice, rsiPrice: rsiPrice, levels: levels, changes: changes,
     tqqqAt: tqqqAt, marketMode: marketMode, buildView: buildView, card: card,
     bestPrices: bestPrices, sessionPhase: sessionPhase, futuresAt: futuresAt, stateText: stateText, action: action,

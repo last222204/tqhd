@@ -7,7 +7,7 @@
               RSI2 < 5 → 100%, 5 ≤ RSI2 < 15 → 50% (직전이 사냥 100% 면 100% 유지),
               15 ≤ RSI2 ≤ 50 → 직전 비중 유지 (사냥 중일 때만), RSI2 > 50 → 전량 매도(밤).
               사냥 중 선 회복 → 청산 없이 낮.
-  수확 harvest : 2026-12-20 규칙 추가: 🌾 수확 — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%.
+  그늘 shade : 2026-12-20 규칙 추가: ⛱️ 그늘 (처음 이름 🌾 수확, 같은 날 변경) — ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%.
               (200일선 = 그 종가를 넣은 200일 평균, 엄격한 초과 >, 상태 기억 없음. 사냥 중 선 회복 날도 같은 판정)
 가격은 전부 배당조정(수정주가) 종가.
 이동평균은 오늘 종가를 포함한 단순이동평균, RSI2 는 Wilder 방식(기간 2).
@@ -18,8 +18,8 @@ import math
 
 FAST, SLOW = 50, 200
 HUNT_HALF, HUNT_FULL, HUNT_EXIT = 15.0, 5.0, 50.0
-HARVEST_K = 1.2
-DAY, NIGHT, HUNT, HARVEST = "day", "night", "hunt", "harvest"
+SHADE_K = 1.2
+DAY, NIGHT, HUNT, SHADE = "day", "night", "hunt", "shade"
 
 
 # ── RSI2 (Wilder) ───────────────────────────────
@@ -65,15 +65,15 @@ def is_night(price: float, sma_fast: float, sma_slow: float) -> bool:
     return price <= sma_fast and price <= sma_slow
 
 
-def is_harvest(price: float, sma_slow: float) -> bool:
-    """종가가 (그 종가를 넣은) 200일선 × 1.2 보다 높으면(>) 수확. 같으면 아님."""
-    return price > HARVEST_K * sma_slow
+def is_shade(price: float, sma_slow: float) -> bool:
+    """종가가 (그 종가를 넣은) 200일선 × 1.2 보다 높으면(>) 그늘. 같으면 아님."""
+    return price > SHADE_K * sma_slow
 
 
-def next_state(prev_state: str | None, prev_weight: int, night: bool, rsi: float, harvest: bool = False):
-    """전날 상태 + 오늘 (밤 여부, RSI2, 수확 여부) → (상태, TQQQ 비중 %)."""
+def next_state(prev_state: str | None, prev_weight: int, night: bool, rsi: float, shade: bool = False):
+    """전날 상태 + 오늘 (밤 여부, RSI2, 그늘 여부) → (상태, TQQQ 비중 %)."""
     if not night:
-        return (HARVEST, 50) if harvest else (DAY, 100)   # 사냥 중 선 회복도 청산 없이 낮(수확선 위면 50%)
+        return (SHADE, 50) if shade else (DAY, 100)   # 사냥 중 선 회복도 청산 없이 낮(그늘선 위면 50%)
     if rsi < HUNT_FULL:                          # 밤이 되는 날에도 바로 사냥
         return HUNT, 100
     if rsi < HUNT_HALF:                          # 5~15: 50%. 이미 사냥 100% 면 그대로 100% (줄이지 않음)
@@ -91,14 +91,14 @@ def evaluate(base: dict, price: float) -> dict:
     s200 = live_sma(base["sum_prev_199"], SLOW, price)
     rsi, _, _ = rsi_step(base["qqq_prev_close"], base["wilder_avg_gain"], base["wilder_avg_loss"], price)
     night = is_night(price, s50, s200)
-    harvest = is_harvest(price, s200)
-    state, weight = next_state(base["prev_state"], base["prev_weight"], night, rsi, harvest)
-    return {"sma50": s50, "sma200": s200, "rsi2": rsi, "night": night, "harvest": harvest, "state": state, "weight": weight}
+    shade = is_shade(price, s200)
+    state, weight = next_state(base["prev_state"], base["prev_weight"], night, rsi, shade)
+    return {"sma50": s50, "sma200": s200, "rsi2": rsi, "night": night, "shade": shade, "state": state, "weight": weight}
 
 
-def harvest_price(sum_prev_199: float) -> float:
-    """종가 > 1.2 × (직전 199개 합 + 종가) ÷ 200 ⇔ 종가 > 1.2 × 직전 199개 합 ÷ 198.8. 이 가격보다 높게 마감하면 수확."""
-    return HARVEST_K * sum_prev_199 / (SLOW - HARVEST_K)
+def shade_price(sum_prev_199: float) -> float:
+    """종가 > 1.2 × (직전 199개 합 + 종가) ÷ 200 ⇔ 종가 > 1.2 × 직전 199개 합 ÷ 198.8. 이 가격보다 높게 마감하면 그늘."""
+    return SHADE_K * sum_prev_199 / (SLOW - SHADE_K)
 
 
 # ── 임계 가격 ───────────────────────────────────

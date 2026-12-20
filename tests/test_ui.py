@@ -42,13 +42,13 @@ def S(s, w):
     (S("day", 100), S("hunt", 100), "보유 유지"),
     (S("hunt", 50), S("day", 100), "TQQQ 절반 추가 매수"),  # 사냥 중 선 회복 → 낮
     (S("hunt", 100), S("day", 100), "보유 유지"),
-    # 2026-12-20 규칙 추가: 🌾 수확
-    (S("day", 100), S("harvest", 50), "절반 매도"),            # 1. 낮 100% → 수확: 절반 매도
-    (S("harvest", 50), S("day", 100), "TQQQ 전량 매수 (현금 전부)"),   # 3. 수확 → 낮
-    (S("harvest", 50), S("night", 0), "전량 매도"),            # 4. 수확 → 밤
-    (S("harvest", 50), S("harvest", 50), "보유 유지"),         # 8. 수확 지속 → 추가 주문 없음
-    (S("hunt", 100), S("harvest", 50), "절반 매도"),           # 6. 전력 사냥 선 회복 + 수확선 위
-    (S("night", 0), S("harvest", 50), "TQQQ 절반 매수"),
+    # 2026-12-20 규칙 추가: ⛱️ 그늘
+    (S("day", 100), S("shade", 50), "절반 매도"),            # 1. 낮 100% → 그늘: 절반 매도
+    (S("shade", 50), S("day", 100), "TQQQ 전량 매수 (현금 전부)"),   # 3. 그늘 → 낮
+    (S("shade", 50), S("night", 0), "전량 매도"),            # 4. 그늘 → 밤
+    (S("shade", 50), S("shade", 50), "보유 유지"),         # 8. 그늘 지속 → 추가 주문 없음
+    (S("hunt", 100), S("shade", 50), "절반 매도"),           # 6. 전력 사냥 선 회복 + 그늘선 위
+    (S("night", 0), S("shade", 50), "TQQQ 절반 매수"),
 ])
 def test_todo_from_transition(ui, prev, cur, text):
     assert ui(f"TQHD_UI.todo({json.dumps(prev)}, {json.dumps(cur)}).text") == text
@@ -153,7 +153,7 @@ def test_card_export_is_prev_close_basis(ui, state):
     """휴장 때 기준선은 선물 예상 시가가 아니라 확정 종가 기준 (T.card(state, null))."""
     c = ui(f"TQHD.card({json.dumps(state)}, null)")
     assert c["basisIsPrev"] and c["ref"] is None and c["prev"] == state["qqq_prev_close"]
-    assert [r["key"] for r in c["rows"]] == ["sma50", "sma200", "hunt_half", "hunt_full", "hunt_exit", "harvest"]   # r44: 수확선은 맨 끝(게이지가 0·1번을 씀)
+    assert [r["key"] for r in c["rows"]] == ["sma50", "sma200", "hunt_half", "hunt_full", "hunt_exit", "shade"]   # r44: 그늘선은 맨 끝(게이지가 0·1번을 씀)
 
 
 def test_basis_toggle_is_safe():
@@ -212,3 +212,15 @@ def test_cache_version_same_everywhere():
 
 def read(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def test_r45_no_old_shade_name_on_screen():
+    """r45: 🌾 수확 → ⛱️ 그늘. 화면에 나가는 파일(index.html · assets/*)에 옛 이름이 한 글자도 없음
+    (옛 이름은 README · 사양서 · scripts/tqhd.py 의 규칙 이력 한 줄에만)"""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    files = [root / "index.html"] + sorted((root / "assets").glob("*.*"))
+    bad = [f"{p.name}:{i}" for p in files if p.suffix in (".html", ".js", ".css")
+           for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+           if "수확" in line or "🌾" in line or "harvest" in line.lower()]
+    assert bad == []
