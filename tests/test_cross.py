@@ -231,3 +231,16 @@ def test_dst_aware_et_date(js):
     assert js("etDate", ms(2026, 3, 9, 3, 30)) == "2026-03-08"      # 서머타임 시작 일요일 밤
     assert js("etDate", ms(2026, 11, 27, 4, 30)) == "2026-11-26"
     assert js("fmtKst", ms(2026, 11, 26, 15, 0)) == "11/27 00:00"
+
+
+def test_js_changes_harvest_uses_cents(js):
+    """기준선 '올라가면 🌾 수확' 칸 = 수확이 켜지는 가장 낮은 센트, 수확 중 '내려가면' 칸 = 그 1센트 아래 (12/18 기준 824.99 / 824.98)."""
+    b = rbase("day", 100, s199=136673.2)
+    b["sum_prev_49"] = 676.64 * 49
+    b["qqq_prev_close"] = 677.9
+    up = js("changes", b, 700.0)["up"]
+    assert up["state"] == "harvest" and up["price"] == 824.99
+    assert T.evaluate(b, up["price"])["state"] == "harvest" and T.evaluate(b, 824.98)["state"] == "day"
+    bh = dict(b, prev_state="harvest", prev_weight=50)
+    down = js("changes", bh, 830.0)["down"]
+    assert down["state"] == "day" and down["price"] == 824.98

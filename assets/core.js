@@ -108,6 +108,10 @@ var TQHD = (function () {
       e = evaluate(base, bps[i] * (1 + 1e-9));                 // 그 가격 바로 위
       if (!same(e, cur)) up = { price: bps[i], state: e.state, weight: e.weight };
     }
+    // 🌾 수확선은 센트로: 올라가 수확이 되는 가격 = 켜지는 가장 낮은 센트, 내려가 수확이 끝나는 가격 = 그 1센트 아래
+    var H = lv.harvest, hc = harvestCent(base.sum_prev_199), near = function (x) { return x && Math.abs(x.price - H) < 1e-9; };
+    if (near(up) && up.state === HARVEST) up.price = hc;
+    if (near(down) && cur.state === HARVEST) down.price = Math.round(hc * 100 - 1) / 100;
     return { down: down, up: up };
   }
 
