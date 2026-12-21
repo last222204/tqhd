@@ -115,11 +115,23 @@ var TQHD = (function () {
     return { down: down, up: up };
   }
 
-  /* r47: QQQ 배당락일(state.qqq_div = 다음 거래일 배당)엔 QQQ 가격에 배당금을 더해서 — TQQQ 는 배당만큼 안 내려감. QQQ 경계선은 그대로 */
-  function divOf(base) { var d = base && base.qqq_div; return d && d.amount > 0 ? d.amount : 0; }
+  /* r48: QQQ 배당락일(state.qqq_div = 다음 거래일 배당, adjust = 야후가 아직 조정 안 함)엔 기준 전부 × f = 1 − D/C
+     (전일 종가 · 직전 49·199개 합 · Wilder 평균) — 그날 밤 봇 판정(배당조정 종가)과 같은 선. % 와 TQQQ 추정은 배당 전과 같음.
+     한 번만: 이미 조정한 state(qqq_div.done)나 adjust 가 아니면 그대로 */
+  function divAdjust(state) {
+    var d = state && state.qqq_div;
+    if (!d || !(d.amount > 0) || !d.adjust || d.done || !(state.qqq_prev_close > 0)) return state;
+    var f = 1 - d.amount / state.qqq_prev_close, s = {};
+    for (var k in state) if (Object.prototype.hasOwnProperty.call(state, k)) s[k] = state[k];
+    s.qqq_prev_raw = state.qqq_prev_close;
+    ["qqq_prev_close", "sum_prev_49", "sum_prev_199", "wilder_avg_gain", "wilder_avg_loss"].forEach(function (k) { if (typeof s[k] === "number") s[k] = s[k] * f; });
+    s.qqq_div = {}; for (var j in d) s.qqq_div[j] = d[j];
+    s.qqq_div.done = true; s.qqq_div.f = f;
+    return s;
+  }
   function tqqqAt(base, qqqPrice) {
     if (!base.tqqq_prev_close) return null;
-    return base.tqqq_prev_close * (1 + 3 * ((qqqPrice + divOf(base)) / base.qqq_prev_close - 1));
+    return base.tqqq_prev_close * (1 + 3 * (qqqPrice / base.qqq_prev_close - 1));
   }
 
   // ── 시간 ──────────────────────────────────────
@@ -452,7 +464,7 @@ var TQHD = (function () {
     rsiFrom: rsiFrom, rsiStep: rsiStep, liveSma: liveSma, isNight: isNight, isShade: isShade, nextState: nextState,
     shadePrice: shadePrice, shadeCent: shadeCent,
     evaluate: evaluate, crossPrice: crossPrice, rsiPrice: rsiPrice, levels: levels, changes: changes,
-    tqqqAt: tqqqAt, marketMode: marketMode, buildView: buildView, card: card,
+    tqqqAt: tqqqAt, divAdjust: divAdjust, marketMode: marketMode, buildView: buildView, card: card,
     bestPrices: bestPrices, sessionPhase: sessionPhase, futuresAt: futuresAt, stateText: stateText, action: action,
     fmtKst: fmtKst, etDate: etDate
   };

@@ -170,7 +170,7 @@ def fetch_fx():
 
 
 # ── 계산 ────────────────────────────────────────
-# ── QQQ 배당락 (r47): 05:58 기준선 카드 TQQQ 추정만 고침, QQQ 경계선은 그대로 ──
+# ── QQQ 배당락 (r47 날짜 · r48 처리): 배당락일 기준선 = 배당조정 종가 기준(그 전 종가 전부 × (1 − D/C)) ──
 KNOWN_DIV = {"2026-09-21": 0.75143}   # 야후 금액은 셋째 자리 반올림(0.751) → 운용사 공시 금액
 
 
@@ -197,13 +197,29 @@ def rule_ex_date(y: int, m: int, open_days: set) -> str | None:
 def qqq_div_for(divs: dict, session: str, open_days: set) -> dict | None:
     """그날(session)이 QQQ 배당락이면 {date, amount, presumed}. 기록에 그날 값이 있으면 그 값, 없으면 규칙 날짜일 때만 직전 분배금(presumed)."""
     amt = lambda d: KNOWN_DIV.get(d, divs[d])
-    if session in divs:
-        return {"date": session, "amount": amt(session), "presumed": False}
+    if session in divs:   # 야후가 이미 기록 → yfinance auto_adjust 종가에 이미 들어감(adjust False: 화면이 다시 곱하지 않음)
+        return {"date": session, "amount": amt(session), "presumed": False, "adjust": False}
     y, m = int(session[:4]), int(session[5:7])
     if m % 3 or rule_ex_date(y, m, open_days) != session:
         return None
     before = sorted(d for d in divs if d < session)
-    return {"date": session, "amount": amt(before[-1]), "presumed": True, "from": before[-1]} if before else None
+    return {"date": session, "amount": amt(before[-1]), "presumed": True, "from": before[-1], "adjust": True} if before else None
+
+
+def self_adjust(qqq: pd.Series, divs: dict, open_days: set) -> tuple[pd.Series, dict | None]:
+    """마지막 끝난 거래일이 배당락인데 야후에 그 배당이 아직 없으면(배당조정이 안 된 종가) 그 전 종가 전부 × (1 − D/C).
+    C = 전일 종가(배당락 직전 날은 그 뒤 배당이 없어 원래 종가). 야후에 있으면 이미 조정돼 있어서 그대로(한 번만)."""
+    if len(qqq) < 2:
+        return qqq, None
+    ex = str(qqq.index[-1].date())
+    q = qqq_div_for(divs, ex, open_days | {ex})
+    if not q or not q.get("adjust"):
+        return qqq, None
+    C = float(qqq.iloc[-2])
+    f = 1 - q["amount"] / C
+    out = qqq.copy()
+    out.iloc[:-1] = out.iloc[:-1] * f
+    return out, dict(q, f=f, raw_prev=C)
 
 
 def compute(closes: pd.Series) -> pd.DataFrame:
@@ -375,12 +391,20 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print("환율 실패:", e)
         fx = None
-    state, frame = build_state(qqq, tqqq, now, nq, fx)
     try:
         divs = fetch_divs("QQQ")
     except Exception as e:  # noqa: BLE001
         print("배당 실패:", e)
         divs = {}
+    # r48: 방금 끝난 거래일이 배당락인데 야후 배당조정 전이면 봇이 직접 조정(배당조정 종가 기준 판정)
+    done_days = {str(d.date()) for d in qqq_done.index[-30:]}
+    qqq_done2, adj = self_adjust(qqq_done, divs, done_days)
+    if adj:
+        print(f"배당락 {adj['date']} 야후 조정 전 → 그 전 종가 × {adj['f']:.6f} (배당 ${adj['amount']} · 전일 종가 ${adj['raw_prev']:.2f})")
+        qqq = pd.concat([qqq_done2, qqq.loc[~qqq.index.isin(qqq_done2.index)]])
+        qqq_done = qqq_done2
+    state, frame = build_state(qqq, tqqq, now, nq, fx)
+    state["qqq_div_self_adjusted"] = adj
     ses = [x["date"] for x in state["calendar"]["sessions"]]
     nxt = next((d for d in ses if d > state["as_of"]), None)
     state["qqq_div"] = qqq_div_for(divs, nxt, set(ses)) if nxt else None   # 다음 거래일(05:58 판단하는 날)이 배당락이면
