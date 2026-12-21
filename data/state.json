@@ -1,12 +1,12 @@
 {
  "version": 1,
- "generated_at": "2026-12-21T00:57:13Z",
+ "generated_at": "2026-12-21T09:24:37Z",
  "as_of": "2026-12-18",
  "as_of_close_utc": "2026-12-18T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
  "qqq_prev_close": 677.9000244140625,
  "sum_prev_49": 33155.38000488281,
- "sum_prev_199": 136672.4487915039,
+ "sum_prev_199": 136672.4483642578,
  "wilder_avg_gain": 14.07235919406879,
  "wilder_avg_loss": 0.7874607786586056,
  "prev_state": "night",
@@ -19,13 +19,13 @@
   "date": "2026-12-18",
   "close": 677.900024,
   "sma50": 678.133,
-  "sma200": 686.350815,
+  "sma200": 686.350814,
   "rsi2": 94.700738,
   "state": "night",
   "weight": 0
  },
  "usdkrw": {
-  "price": 1339.85,
+  "price": 1333.69,
   "date": "2026-12-21"
  },
  "night_ratio": {
@@ -670,5 +670,13 @@
   "hunt_full": 5.0,
   "hunt_exit": 50.0,
   "shade_k": 1.2
+ },
+ "qqq_div_self_adjusted": null,
+ "qqq_div": {
+  "date": "2026-12-21",
+  "amount": 0.75143,
+  "presumed": true,
+  "from": "2026-09-21",
+  "adjust": true
  }
 }
