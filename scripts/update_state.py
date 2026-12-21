@@ -170,6 +170,42 @@ def fetch_fx():
 
 
 # ── 계산 ────────────────────────────────────────
+# ── QQQ 배당락 (r47): 05:58 기준선 카드 TQQQ 추정만 고침, QQQ 경계선은 그대로 ──
+KNOWN_DIV = {"2026-09-21": 0.75143}   # 야후 금액은 셋째 자리 반올림(0.751) → 운용사 공시 금액
+
+
+def fetch_divs(symbol: str = "QQQ") -> dict:
+    """yfinance 배당 기록 {배당락일: 금액}."""
+    import yfinance as yf
+    s = yf.Ticker(symbol).dividends
+    return {str(pd.Timestamp(d).date()): float(v) for d, v in s.items() if float(v) > 0}
+
+
+def rule_ex_date(y: int, m: int, open_days: set) -> str | None:
+    """QQQ 배당락 날짜 규칙: 3·6·9·12월 셋째 금요일 다음 월요일, 휴장이면 다음 거래일(2021~2026 야후 기록과 같음).
+    open_days 는 calendar_block 의 거래일(앞으로 40일) — 그 밖이면 None."""
+    first = date(y, m, 1)
+    third_fri = first + timedelta(days=(4 - first.weekday()) % 7 + 14)
+    d = third_fri + timedelta(days=3)
+    for _ in range(7):
+        if str(d) in open_days:
+            return str(d)
+        d += timedelta(days=1)
+    return None
+
+
+def qqq_div_for(divs: dict, session: str, open_days: set) -> dict | None:
+    """그날(session)이 QQQ 배당락이면 {date, amount, presumed}. 기록에 그날 값이 있으면 그 값, 없으면 규칙 날짜일 때만 직전 분배금(presumed)."""
+    amt = lambda d: KNOWN_DIV.get(d, divs[d])
+    if session in divs:
+        return {"date": session, "amount": amt(session), "presumed": False}
+    y, m = int(session[:4]), int(session[5:7])
+    if m % 3 or rule_ex_date(y, m, open_days) != session:
+        return None
+    before = sorted(d for d in divs if d < session)
+    return {"date": session, "amount": amt(before[-1]), "presumed": True, "from": before[-1]} if before else None
+
+
 def compute(closes: pd.Series) -> pd.DataFrame:
     """전체 기간의 이동평균·RSI2·상태. 장중 계산과 같은 공식을 쓴다."""
     c = closes.to_numpy(dtype=float)
@@ -340,6 +376,14 @@ def main(argv=None):
         print("환율 실패:", e)
         fx = None
     state, frame = build_state(qqq, tqqq, now, nq, fx)
+    try:
+        divs = fetch_divs("QQQ")
+    except Exception as e:  # noqa: BLE001
+        print("배당 실패:", e)
+        divs = {}
+    ses = [x["date"] for x in state["calendar"]["sessions"]]
+    nxt = next((d for d in ses if d > state["as_of"]), None)
+    state["qqq_div"] = qqq_div_for(divs, nxt, set(ses)) if nxt else None   # 다음 거래일(05:58 판단하는 날)이 배당락이면
     added = append_history(out / "history.csv", frame, now)
     state["recent"] = recent_from_history(out / "history.csv")
     (out / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

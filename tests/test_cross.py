@@ -244,3 +244,30 @@ def test_js_changes_shade_uses_cents(js):
     bh = dict(b, prev_state="shade", prev_weight=50)
     down = js("changes", bh, 830.0)["down"]
     assert down["state"] == "day" and down["price"] == 824.98
+
+
+# ── r47: QQQ 배당락일 TQQQ 추정 ──
+def test_r47_qqq_div_rule_and_estimate(js):
+    """배당락 날짜 규칙(셋째 금요일 다음 월요일, 휴장이면 다음 거래일) · 야후 값 우선 · 없으면 직전 분배금(추정)
+    · JS tqqqAt = 전일 TQQQ × (1 + 3 × ((QQQ + 배당) ÷ 전일 QQQ − 1)), 배당 없는 날은 그대로"""
+    from datetime import date as D, timedelta
+    days = set()
+    d = D(2026, 12, 1)
+    while d <= D(2027, 1, 31):
+        if d.weekday() < 5 and str(d) not in ("2026-12-25", "2027-01-01", "2027-01-18"):
+            days.add(str(d))
+        d += timedelta(days=1)
+    assert U.rule_ex_date(2026, 12, days) == "2026-12-21"
+    divs = {"2026-06-22": 0.813, "2026-09-21": 0.751}
+    q = U.qqq_div_for(divs, "2026-12-21", days)
+    assert q["amount"] == 0.75143 and q["presumed"] is True          # 야후 0.751 → 공시 0.75143
+    assert U.qqq_div_for(dict(divs, **{"2026-12-21": 0.8}), "2026-12-21", days) == {"date": "2026-12-21", "amount": 0.8, "presumed": False}
+    assert U.qqq_div_for(divs, "2026-12-22", days) is None             # 배당락일 아니면 표시 없음
+    base = {"qqq_prev_close": 677.9, "tqqq_prev_close": 53.88}
+    assert round(js("tqqqAt", base, 676.64), 2) == 53.58
+    with_div = dict(base, qqq_div={"date": "2026-12-21", "amount": 0.75143, "presumed": True})
+    want = 53.88 * (1 + 3 * ((676.64 + 0.75143) / 677.9 - 1))
+    assert abs(js("tqqqAt", with_div, 676.64) - want) < 1e-9 and round(want, 2) == 53.76
+    # QQQ 경계선은 배당과 상관없음
+    lb = dict(rbase("night", 0), qqq_div={"amount": 0.75143})
+    assert js("levels", lb) == js("levels", rbase("night", 0))

@@ -255,3 +255,4 @@ details summary::-webkit-details-marker { display: none; }
 #infoBody { font-size: 12px; color: var(--muted); line-height: 1.6; }
 #infoBody p { margin: 6px 0; }
 #infoBody b { color: var(--sub); font-weight: 500; }
+.divnote { font-size: 12px; color: var(--muted, #888); margin: 4px 0 2px; }

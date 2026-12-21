@@ -115,9 +115,11 @@ var TQHD = (function () {
     return { down: down, up: up };
   }
 
+  /* r47: QQQ 배당락일(state.qqq_div = 다음 거래일 배당)엔 QQQ 가격에 배당금을 더해서 — TQQQ 는 배당만큼 안 내려감. QQQ 경계선은 그대로 */
+  function divOf(base) { var d = base && base.qqq_div; return d && d.amount > 0 ? d.amount : 0; }
   function tqqqAt(base, qqqPrice) {
     if (!base.tqqq_prev_close) return null;
-    return base.tqqq_prev_close * (1 + 3 * (qqqPrice / base.qqq_prev_close - 1));
+    return base.tqqq_prev_close * (1 + 3 * ((qqqPrice + divOf(base)) / base.qqq_prev_close - 1));
   }
 
   // ── 시간 ──────────────────────────────────────

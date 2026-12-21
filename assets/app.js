@@ -199,7 +199,9 @@
     var sw = ref ? seg("basis", [["ref", "현재가 대비"], ["prev", "전일 종가 대비"]], useRef ? "ref" : "prev")
                  : '<span class="basis-txt">전일 종가 대비</span>';
     var ch = window.TQHD_CHART, chartOn = ch && !ch.failed() && chartData;
+    var qd = state.qqq_div;   // r47: 오늘 QQQ 배당락이면 한 줄(TQQQ 추정에 반영), 아니면 아무것도 없음
     $("cardHead").innerHTML = '<div class="ch">' + tag + sw + "</div>" +
+      (qd && qd.amount > 0 ? '<div class="divnote">오늘 QQQ 배당락' + (qd.presumed ? "(추정)" : "") + " −$" + qd.amount.toFixed(2) + " · TQQQ 추정에 반영</div>" : "") +
       (chartOn ? '<div class="ch ch2">' + seg("view", [["qqq", "QQQ 보기"], ["tqqq", "TQQQ 보기"]], ch.view()) +
                  seg("range", [["3m", "3개월"], ["6m", "6개월"], ["1y", "1년"]], ch.range()) + "</div>" : "");
 
