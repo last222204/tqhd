@@ -37,10 +37,17 @@ var TQHD = (function () {
   /* 종가가 (그 종가를 넣은) 200일선 × 1.2 보다 높으면(>) 그늘. 같으면 아님 */
   function isShade(price, smaSlow) { return price > SHADE_K * smaSlow; }
 
-  function nextState(prevState, prevWeight, night, rsi, shade) {
+  /* r49: 골든크로스 = 그 종가를 넣은 50일선 > 200일선. 🏹 반 사냥(RSI2 5~15)은 골든크로스일 때만 새로, 데드면 밤.
+     이미 사냥 중이면 데드여도 그대로. 🔥 RSI2 < 5 는 언제나 100%. golden 을 안 넘기면 골든 취급(evaluate 는 늘 넘김) */
+  function isGolden(s50, s200) { return s50 > s200; }
+  function goldenPrice(base) { return (base.sum_prev_199 - 4 * base.sum_prev_49) / 3; }
+  function nextState(prevState, prevWeight, night, rsi, shade, golden) {
     if (!night) return shade ? { state: SHADE, weight: 50 } : { state: DAY, weight: 100 };   // 사냥 중 선 회복도 청산 없이 낮(그늘선 위면 50%)
     if (rsi < HUNT_FULL) return { state: HUNT, weight: 100 };
-    if (rsi < HUNT_HALF) return { state: HUNT, weight: prevState === HUNT && prevWeight >= 100 ? 100 : 50 };   // 5~15: 50%. 이미 100% 면 유지
+    if (rsi < HUNT_HALF) {                                         // 5~15: 50%. 이미 100% 면 유지, 50% 는 데드여도 유지
+      if (prevState === HUNT) return { state: HUNT, weight: prevWeight >= 100 ? 100 : 50 };
+      return golden === false ? { state: NIGHT, weight: 0 } : { state: HUNT, weight: 50 };
+    }
     if (prevState === HUNT) {
       if (rsi > HUNT_EXIT) return { state: NIGHT, weight: 0 };
       return { state: HUNT, weight: prevWeight };                 // 15~50: 직전 비중 유지
@@ -52,9 +59,9 @@ var TQHD = (function () {
     var s50 = liveSma(base.sum_prev_49, FAST, price);
     var s200 = liveSma(base.sum_prev_199, SLOW, price);
     var r = rsiStep(base.qqq_prev_close, base.wilder_avg_gain, base.wilder_avg_loss, price);
-    var night = isNight(price, s50, s200), shade = isShade(price, s200);
-    var st = nextState(base.prev_state, base.prev_weight, night, r.rsi, shade);
-    return { sma50: s50, sma200: s200, rsi2: r.rsi, night: night, shade: shade, state: st.state, weight: st.weight };
+    var night = isNight(price, s50, s200), shade = isShade(price, s200), golden = isGolden(s50, s200);
+    var st = nextState(base.prev_state, base.prev_weight, night, r.rsi, shade, golden);
+    return { sma50: s50, sma200: s200, rsi2: r.rsi, night: night, shade: shade, golden: golden, state: st.state, weight: st.weight };
   }
 
   // ── 임계 가격 ─────────────────────────────────
@@ -86,7 +93,8 @@ var TQHD = (function () {
       hunt_half: rsiPrice(c, g, l, HUNT_HALF),
       hunt_full: rsiPrice(c, g, l, HUNT_FULL),
       hunt_exit: rsiPrice(c, g, l, HUNT_EXIT),
-      shade: shadePrice(base.sum_prev_199)
+      shade: shadePrice(base.sum_prev_199),
+      golden: goldenPrice(base)
     };
   }
 
@@ -454,6 +462,8 @@ var TQHD = (function () {
         row("shade", "그늘선 (200일선 × 1.2)", shadeCent(base.sum_prev_199), e.sma200 * SHADE_K)   // 그늘이 켜지는 가장 낮은 센트
       ],
       changes: changes(base, p != null ? p : prev),
+      goldenEdge: goldenPrice(base),
+      huntOn: base.prev_state === HUNT || evaluate(base, lv.hunt_half).golden,   // r49: RSI2 15 경계 가격에서 골든크로스면 반 사냥 켜짐
       basisIsPrev: p == null,
       tqqqPrev: base.tqqq_prev_close
     };
@@ -464,7 +474,7 @@ var TQHD = (function () {
     rsiFrom: rsiFrom, rsiStep: rsiStep, liveSma: liveSma, isNight: isNight, isShade: isShade, nextState: nextState,
     shadePrice: shadePrice, shadeCent: shadeCent,
     evaluate: evaluate, crossPrice: crossPrice, rsiPrice: rsiPrice, levels: levels, changes: changes,
-    tqqqAt: tqqqAt, divAdjust: divAdjust, marketMode: marketMode, buildView: buildView, card: card,
+    tqqqAt: tqqqAt, divAdjust: divAdjust, goldenPrice: goldenPrice, isGolden: isGolden, marketMode: marketMode, buildView: buildView, card: card,
     bestPrices: bestPrices, sessionPhase: sessionPhase, futuresAt: futuresAt, stateText: stateText, action: action,
     fmtKst: fmtKst, etDate: etDate
   };

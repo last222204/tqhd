@@ -70,14 +70,28 @@ def is_shade(price: float, sma_slow: float) -> bool:
     return price > SHADE_K * sma_slow
 
 
-def next_state(prev_state: str | None, prev_weight: int, night: bool, rsi: float, shade: bool = False):
-    """전날 상태 + 오늘 (밤 여부, RSI2, 그늘 여부) → (상태, TQQQ 비중 %)."""
+def is_golden(sma_fast: float, sma_slow: float) -> bool:
+    """골든크로스(r49): 그 종가를 넣은 50일선 > 200일선(엄격). 같거나 아래면 데드크로스."""
+    return sma_fast > sma_slow
+
+
+def golden_price(sum_prev_49: float, sum_prev_199: float) -> float:
+    """(S49 + c)/50 > (S199 + c)/200 ⇔ c > (S199 − 4·S49)/3. 이 가격보다 높게 마감하면 골든크로스."""
+    return (sum_prev_199 - 4 * sum_prev_49) / 3
+
+
+def next_state(prev_state: str | None, prev_weight: int, night: bool, rsi: float, shade: bool = False, golden: bool = True):
+    """전날 상태 + 오늘 (밤 여부, RSI2, 그늘 여부, 골든크로스 여부) → (상태, TQQQ 비중 %).
+    r49(2026-12-21): 🏹 반 사냥(RSI2 5~15 → 50%)은 골든크로스일 때만 새로 들어감. 데드크로스면 밤(현금).
+    이미 사냥 중이면 데드크로스여도 그대로(억지로 안 팜). 🔥 RSI2 < 5 는 언제나 100%."""
     if not night:
         return (SHADE, 50) if shade else (DAY, 100)   # 사냥 중 선 회복도 청산 없이 낮(그늘선 위면 50%)
     if rsi < HUNT_FULL:                          # 밤이 되는 날에도 바로 사냥
         return HUNT, 100
     if rsi < HUNT_HALF:                          # 5~15: 50%. 이미 사냥 100% 면 그대로 100% (줄이지 않음)
-        return HUNT, (100 if prev_state == HUNT and prev_weight >= 100 else 50)
+        if prev_state == HUNT:
+            return HUNT, (100 if prev_weight >= 100 else 50)   # 50% 는 데드크로스여도 유지
+        return (HUNT, 50) if golden else (NIGHT, 0)
     if prev_state == HUNT:
         if rsi > HUNT_EXIT:
             return NIGHT, 0
@@ -92,8 +106,9 @@ def evaluate(base: dict, price: float) -> dict:
     rsi, _, _ = rsi_step(base["qqq_prev_close"], base["wilder_avg_gain"], base["wilder_avg_loss"], price)
     night = is_night(price, s50, s200)
     shade = is_shade(price, s200)
-    state, weight = next_state(base["prev_state"], base["prev_weight"], night, rsi, shade)
-    return {"sma50": s50, "sma200": s200, "rsi2": rsi, "night": night, "shade": shade, "state": state, "weight": weight}
+    golden = is_golden(s50, s200)
+    state, weight = next_state(base["prev_state"], base["prev_weight"], night, rsi, shade, golden)
+    return {"sma50": s50, "sma200": s200, "rsi2": rsi, "night": night, "shade": shade, "golden": golden, "state": state, "weight": weight}
 
 
 def shade_price(sum_prev_199: float) -> float:

@@ -308,3 +308,51 @@ def test_r48_bot_self_adjust():
     assert adj2 is None and out2.equals(q)
     out3, adj3 = U.self_adjust(q.iloc[:-1], {"2026-09-21": 0.751}, days)                 # 배당락 아닌 날
     assert adj3 is None
+
+
+# ── r49: 🏹 반 사냥은 골든크로스(그 종가를 넣은 50일선 > 200일선)일 때만 ──
+@pytest.mark.parametrize("prev,w,rsi,golden,expect", [
+    ("night", 0, 12, True, ("hunt", 50)),     # (a)
+    ("night", 0, 12, False, ("night", 0)),    # (b)
+    ("night", 0, 3, False, ("hunt", 100)),    # (c)
+    ("hunt", 50, 30, False, ("hunt", 50)),    # (d) 데드로 바뀌어도 유지
+    ("hunt", 50, 55, False, ("night", 0)),    # (e)
+    ("hunt", 50, 4, False, ("hunt", 100)),    # (f)
+    ("hunt", 50, 12, False, ("hunt", 50)),    # 억지로 안 팜
+    ("hunt", 100, 12, False, ("hunt", 100)),  # 일방향
+])
+def test_r49_golden_half_hunt(js, prev, w, rsi, golden, expect):
+    assert T.next_state(prev, w, True, rsi, False, golden) == expect
+    j = js("nextState", prev, w, True, rsi, False, golden)
+    assert (j["state"], j["weight"]) == expect
+
+
+def test_r49_golden_edge(js):
+    s49, s199 = 676.64 * 49, 686.8 * 199
+    g = T.golden_price(s49, s199)
+    assert round(g, 2) == 1350.59                                   # 12/18 기준 약 $1,350
+    base = dict(rbase("night", 0), qqq_prev_close=677.9, sum_prev_49=s49, sum_prev_199=s199,
+                wilder_avg_gain=14.072347097389079, wilder_avg_loss=0.7874607786586056)
+    assert abs(js("goldenPrice", base) - g) < 1e-9 and abs(js("levels", base)["golden"] - g) < 1e-9
+    for p, want in ((round(g + 0.01, 2), True), (round(g - 0.01, 2), False), (677.9, False)):
+        py = T.evaluate(base, p)
+        assert py["golden"] is want and (py["sma50"] > py["sma200"]) is want
+        assert js("evaluate", base, p)["golden"] is want
+    lv = js("levels", base)
+    p12 = (lv["hunt_half"] + lv["hunt_full"]) / 2                   # RSI2 5~15 가격, 데드크로스
+    assert (T.evaluate(base, p12)["state"], T.evaluate(base, p12)["weight"]) == ("night", 0)
+    assert js("evaluate", base, p12)["state"] == "night"
+    c = js("card", base, None)
+    assert c["huntOn"] is False and abs(c["goldenEdge"] - g) < 1e-9
+
+
+def test_r49_state_fields():
+    import pandas as pd
+    import numpy as np
+    idx = pd.bdate_range("2025-01-01", periods=260)
+    q = pd.Series(np.linspace(500, 700, 260)[::-1].copy(), index=idx)   # 내려가는 계열 → 데드크로스
+    fr = U.compute(q)
+    b = U.base_at(q, fr, len(q) - 1)
+    assert b["golden_cross"] is False and b["golden_edge"] == T.golden_price(b["sum_prev_49"], b["sum_prev_199"])
+    q2 = pd.Series(np.linspace(500, 700, 260), index=idx)              # 오르는 계열 → 골든
+    assert U.base_at(q2, U.compute(q2), len(q2) - 1)["golden_cross"] is True

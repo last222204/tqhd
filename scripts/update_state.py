@@ -239,7 +239,8 @@ def compute(closes: pd.Series) -> pd.DataFrame:
     for i in range(n):
         if math.isnan(sma200[i]) or math.isnan(rsi[i]):
             continue
-        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i], T.is_shade(c[i], sma200[i]))
+        s, w = T.next_state(prev_s, prev_w, T.is_night(c[i], sma50[i], sma200[i]), rsi[i], T.is_shade(c[i], sma200[i]),
+                            T.is_golden(sma50[i], sma200[i]))
         state[i], weight[i] = s, w
         prev_s, prev_w = s, w
     return pd.DataFrame({"close": c, "sma50": sma50, "sma200": sma200, "rsi2": rsi,
@@ -257,6 +258,9 @@ def base_at(closes: pd.Series, frame: pd.DataFrame, i: int) -> dict:
         "wilder_avg_loss": float(frame["avg_loss"].iloc[i]),
         "prev_state": frame["state"].iloc[i],
         "prev_weight": int(frame["weight"].iloc[i]),
+        # r49: 그 종가 기준 골든크로스(50일선 > 200일선) · 다음 거래일 골든크로스 경계 가격
+        "golden_cross": bool(frame["sma50"].iloc[i] > frame["sma200"].iloc[i]),
+        "golden_edge": float(T.golden_price(sum(c[i - T.FAST + 2:i + 1]), sum(c[i - T.SLOW + 2:i + 1]))),
     }
 
 
