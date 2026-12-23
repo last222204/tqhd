@@ -36,7 +36,7 @@ def test_python_js_same_on_last_60_days(prices, js):
         jl = js("levels", base)                                   # 임계 가격도 같은지
         assert abs(jl["sma50"] - T.cross_price(base["sum_prev_49"], 50)) <= TOL
         assert abs(jl["sma200"] - T.cross_price(base["sum_prev_199"], 200)) <= TOL
-        for key, tg in (("hunt_half", 15.0), ("hunt_full", 5.0), ("hunt_exit", 50.0)):
+        for key, tg in (("hunt_gold", 15.0), ("hunt_dead", 5.0), ("hunt_exit", 50.0)):
             pyp = T.rsi_price(base["qqq_prev_close"], base["wilder_avg_gain"], base["wilder_avg_loss"], tg)
             assert abs(jl[key] - pyp) <= TOL
         assert abs(jl["shade"] - T.shade_price(base["sum_prev_199"])) <= TOL
@@ -63,7 +63,7 @@ def test_js_shade_rule_same_as_python(js, prev, w, night, rsi, hv, expect):
     assert js("nextState", prev, w, night, rsi, hv) == {"state": expect[0], "weight": expect[1]}
 
 
-@pytest.mark.parametrize("prev, w", [("day", 100), ("shade", 50), ("hunt", 100), ("hunt", 50), ("night", 0)])
+@pytest.mark.parametrize("prev, w", [("day", 100), ("shade", 50), ("hunt", 100), ("night", 0)])
 @pytest.mark.parametrize("price", [119.99, 120.0, 120.0000001, 120.01, 130.0])
 def test_js_shade_evaluate_same_as_python(js, prev, w, price):
     b = rbase(prev, w, s199=HV)
@@ -277,7 +277,7 @@ def test_r48_div_adjust_js(js):
     a = js("divAdjust", st)
     assert abs(a["qqq_prev_close"] - C * f) < 1e-9 and a["qqq_prev_raw"] == C and a["qqq_div"]["done"] is True
     lv, lr = js("levels", a), js("levels", st)
-    for k in ("sma50", "sma200", "shade", "hunt_half", "hunt_full", "hunt_exit"):
+    for k in ("sma50", "sma200", "shade", "hunt_gold", "hunt_dead", "hunt_exit"):
         if lr.get(k) is not None:
             assert abs(lv[k] - lr[k] * f) < 1e-6, k
     assert round(lv["sma50"], 2) == 675.89
@@ -295,6 +295,23 @@ def test_r48_div_adjust_js(js):
     assert js("evaluate", st, 675.95)["state"] == "night"             # r47 방식(조정 없음)이었다면 어긋남
 
 
+def test_r50_div_ratio_js(js):
+    """배당락일 비율: 676.72 ÷ 677.90 → 배당 $1.18 · 50일선 경계 약 $675.46. 못 쓰면 추정 그대로"""
+    st = dict(rbase("night", 0), qqq_prev_close=677.9, tqqq_prev_close=53.88, sum_prev_49=676.64 * 49, sum_prev_199=686.8 * 199,
+              qqq_div={"date": "2026-12-21", "amount": 0.75143, "presumed": True, "adjust": True})
+    q = lambda prev, t: {"quotes": {"QQQ": {"price": 678.0, "time": t // 1000, "adj_prev": prev}}}  # noqa: E731
+    now, before = ms(2026, 12, 21, 15, 0), ms(2026, 12, 18, 21, 0)
+    a = js("divAdjust", st, q(676.72, now))
+    assert round(a["qqq_div"]["amount"], 2) == 1.18 and a["qqq_div"]["presumed"] is False
+    assert round(js("levels", a)["sma50"], 2) == 675.46
+    est = js("divAdjust", st)
+    assert est["qqq_div"]["presumed"] is True and round(js("levels", est)["sma50"], 2) == 675.89
+    for bad in (q(676.72, before), q(677.9, now), q(670.0, now), q(679.0, now), q(None, now), None):
+        assert js("divAdjust", st, bad) == est
+    plain = {k: v for k, v in st.items() if k != "qqq_div"}
+    assert js("divAdjust", plain, q(676.72, now)) == plain              # 배당락일 아님 → f = 1
+
+
 def test_r48_bot_self_adjust():
     import pandas as pd
     idx = pd.to_datetime(["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"])
@@ -306,25 +323,59 @@ def test_r48_bot_self_adjust():
     assert list(out.round(6)) == [round(670 * f, 6), round(675 * f, 6), round(677.9 * f, 6), 676.0]
     out2, adj2 = U.self_adjust(q, {"2026-09-21": 0.751, "2026-12-21": 0.75143}, days)   # 야후 기록됨 → 그대로(한 번만)
     assert adj2 is None and out2.equals(q)
+    # r50: 야후의 조정된 전날 종가 676.72 → 비율로(배당 $1.18), 못 쓰는 값이면 추정으로
+    out4, adj4 = U.self_adjust(q, {"2026-09-21": 0.751}, days, {"date": "2026-12-21", "prev": 676.72})
+    assert adj4["f"] == 676.72 / 677.9 and round(adj4["amount"], 2) == 1.18 and adj4["presumed"] is False and round(out4.iloc[2], 2) == 676.72
+    for bad in ({"date": "2026-12-18", "prev": 676.72}, {"date": "2026-12-21", "prev": 677.9}, {"date": "2026-12-21", "prev": 670.0}, {"date": "2026-12-21", "prev": 679.0}):
+        o, a = U.self_adjust(q, {"2026-09-21": 0.751}, days, bad)
+        assert a["f"] == f and a["presumed"] is True and o.equals(out)
     out3, adj3 = U.self_adjust(q.iloc[:-1], {"2026-09-21": 0.751}, days)                 # 배당락 아닌 날
     assert adj3 is None
 
 
-# ── r49: 🏹 반 사냥은 골든크로스(그 종가를 넣은 50일선 > 200일선)일 때만 ──
+# ── r50: 사냥 한 단계 (TQQQ 100%) — 골든 RSI2 < 15 · 데드 RSI2 < 5 에 시작, RSI2 > 50 에 끝 ──
 @pytest.mark.parametrize("prev,w,rsi,golden,expect", [
-    ("night", 0, 12, True, ("hunt", 50)),     # (a)
-    ("night", 0, 12, False, ("night", 0)),    # (b)
-    ("night", 0, 3, False, ("hunt", 100)),    # (c)
-    ("hunt", 50, 30, False, ("hunt", 50)),    # (d) 데드로 바뀌어도 유지
-    ("hunt", 50, 55, False, ("night", 0)),    # (e)
-    ("hunt", 50, 4, False, ("hunt", 100)),    # (f)
-    ("hunt", 50, 12, False, ("hunt", 50)),    # 억지로 안 팜
-    ("hunt", 100, 12, False, ("hunt", 100)),  # 일방향
+    ("night", 0, 14, True, ("hunt", 100)),    # 골든 14 → 100%
+    ("night", 0, 14, False, ("night", 0)),    # 데드 14 → 현금
+    ("night", 0, 4, False, ("hunt", 100)),    # 데드 4 → 100%
+    ("night", 0, 15, True, ("night", 0)),     # 미만이어야 시작
+    ("night", 0, 5, False, ("night", 0)),
+    ("hunt", 100, 30, False, ("hunt", 100)),  # 사냥 중 골든 → 데드로 바뀌어도 유지
+    ("hunt", 100, 12, False, ("hunt", 100)),
+    ("hunt", 50, 12, False, ("hunt", 100)),   # 옛 값의 사냥 50% 도 한 단계로
+    ("hunt", 100, 50, False, ("hunt", 100)),
+    ("hunt", 100, 50.1, True, ("night", 0)),
 ])
-def test_r49_golden_half_hunt(js, prev, w, rsi, golden, expect):
+def test_r50_one_step_hunt(js, prev, w, rsi, golden, expect):
     assert T.next_state(prev, w, True, rsi, False, golden) == expect
     j = js("nextState", prev, w, True, rsi, False, golden)
     assert (j["state"], j["weight"]) == expect
+
+
+def test_r50_recover_line_while_hunting(js):
+    for shade, want in ((False, ("day", 100)), (True, ("shade", 50))):
+        assert T.next_state("hunt", 100, False, 12, shade, False) == want
+        j = js("nextState", "hunt", 100, False, 12, shade, False)
+        assert (j["state"], j["weight"]) == want
+
+
+# 2026-12-22 종가 기준 (배당조정 종가, 앱과 같은 값)
+B1222 = {"qqq_prev_close": 669.19, "tqqq_prev_close": 52.08, "wilder_avg_gain": 3.829694990694736, "wilder_avg_loss": 4.596517420860245,
+         "sum_prev_49": 32957.78460449219, "sum_prev_199": 136572.23418945313, "prev_state": "night", "prev_weight": 0}
+
+
+def test_r50_1222_table(js):
+    """☀️ 672.61 이상 · 🌙 601.03~672.60 · 🏹 601.02 이하 · 상태 밤 (데드크로스)"""
+    lv, he = js("levels", B1222), js("huntEdge", B1222)
+    assert round(lv["sma50"], 2) == 672.61 and round(he["price"], 2) == 601.02 and he["golden"] is False and he["rsi"] == 5
+    py = T.hunt_edge(B1222)
+    assert py["golden"] is False and py["rsi"] == 5 and abs(py["price"] - he["price"]) <= TOL
+    for px, want in ((672.61, "day"), (672.60, "night"), (601.03, "night"), (601.02, "hunt")):
+        assert T.evaluate(B1222, px)["state"] == want == js("evaluate", B1222, px)["state"], px
+    c = js("card", B1222, None)
+    assert [r["key"] for r in c["rows"]].count("hunt") == 1 and c["huntStart"]["rsi"] == 5
+    g = dict(B1222, sum_prev_49=760 * 49)                              # 골든크로스면 RSI2 15 경계
+    assert js("huntEdge", g)["rsi"] == 15 == T.hunt_edge(g)["rsi"]
 
 
 def test_r49_golden_edge(js):
@@ -339,11 +390,11 @@ def test_r49_golden_edge(js):
         assert py["golden"] is want and (py["sma50"] > py["sma200"]) is want
         assert js("evaluate", base, p)["golden"] is want
     lv = js("levels", base)
-    p12 = (lv["hunt_half"] + lv["hunt_full"]) / 2                   # RSI2 5~15 가격, 데드크로스
+    p12 = (lv["hunt_gold"] + lv["hunt_dead"]) / 2                   # RSI2 5~15 가격, 데드크로스
     assert (T.evaluate(base, p12)["state"], T.evaluate(base, p12)["weight"]) == ("night", 0)
     assert js("evaluate", base, p12)["state"] == "night"
     c = js("card", base, None)
-    assert c["huntOn"] is False and abs(c["goldenEdge"] - g) < 1e-9
+    assert c["huntStart"]["golden"] is False and abs(c["goldenEdge"] - g) < 1e-9
 
 
 def test_r49_state_fields():

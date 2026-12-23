@@ -31,23 +31,17 @@ def S(s, w):
     (S("night", 0), S("day", 100), "TQQQ 전액 매수"),      # 낮 · 현금에서 전환
     (S("night", 0), S("night", 0), "할 일 없음"),          # 밤 · 현금
     (S("day", 100), S("night", 0), "전량 매도"),           # 밤 · 보유 중
-    (S("night", 0), S("hunt", 50), "TQQQ 절반 매수"),      # 사냥 50% 진입
-    (S("night", 0), S("hunt", 100), "TQQQ 전액 매수"),     # 사냥 100% 진입
-    (S("hunt", 100), S("hunt", 50), "절반 매도"),          # 표시 함수만 확인(판정상 사냥 100% → 50% 는 이제 안 생김)
-    (S("hunt", 50), S("night", 0), "전량 매도"),           # 사냥 청산
-    (S("hunt", 100), S("night", 0), "전량 매도"),
-    (S("hunt", 50), S("hunt", 100), "TQQQ 절반 추가 매수"),
-    (S("hunt", 50), S("hunt", 50), "보유 유지"),
-    (S("day", 100), S("hunt", 50), "절반 매도"),           # 낮 → 밤 되는 날 바로 사냥 50%
+    (S("night", 0), S("hunt", 100), "TQQQ 전액 매수"),     # 사냥 진입
+    (S("hunt", 100), S("night", 0), "전량 매도"),          # 사냥 청산
+    (S("hunt", 100), S("hunt", 100), "보유 유지"),
     (S("day", 100), S("hunt", 100), "보유 유지"),
-    (S("hunt", 50), S("day", 100), "TQQQ 절반 추가 매수"),  # 사냥 중 선 회복 → 낮
-    (S("hunt", 100), S("day", 100), "보유 유지"),
+    (S("hunt", 100), S("day", 100), "보유 유지"),          # 사냥 중 선 회복 → 낮
     # 2026-12-20 규칙 추가: ⛱️ 그늘
     (S("day", 100), S("shade", 50), "절반 매도"),            # 1. 낮 100% → 그늘: 절반 매도
     (S("shade", 50), S("day", 100), "TQQQ 전량 매수 (현금 전부)"),   # 3. 그늘 → 낮
     (S("shade", 50), S("night", 0), "전량 매도"),            # 4. 그늘 → 밤
     (S("shade", 50), S("shade", 50), "보유 유지"),         # 8. 그늘 지속 → 추가 주문 없음
-    (S("hunt", 100), S("shade", 50), "절반 매도"),           # 6. 전력 사냥 선 회복 + 그늘선 위
+    (S("hunt", 100), S("shade", 50), "절반 매도"),           # 6. 사냥 중 선 회복 + 그늘선 위
     (S("night", 0), S("shade", 50), "TQQQ 절반 매수"),
 ])
 def test_todo_from_transition(ui, prev, cur, text):
@@ -71,7 +65,7 @@ def view(ui, state, q, now):
 
 def test_today_line_by_mode(ui, state):
     live = ms(2026, 11, 27, 16, 0)
-    assert view(ui, state, quotes(live - 20_000, 611.0), live)["line"]["text"] == "TQQQ 절반 매수"   # 밤 → 사냥 50%
+    assert view(ui, state, quotes(live - 20_000, 611.0), live)["line"]["text"] == "TQQQ 전액 매수"   # 밤 → 사냥 100% (골든크로스, RSI2 5~15)
     assert view(ui, state, quotes(live - 20_000, 640.0), live)["line"]["text"] == "할 일 없음"
     assert view(ui, state, None, live)["line"]["text"] == "실시간 없음 · 판단 보류"
     hol = ms(2026, 11, 26, 15, 0)
@@ -153,7 +147,17 @@ def test_card_export_is_prev_close_basis(ui, state):
     """휴장 때 기준선은 선물 예상 시가가 아니라 확정 종가 기준 (T.card(state, null))."""
     c = ui(f"TQHD.card({json.dumps(state)}, null)")
     assert c["basisIsPrev"] and c["ref"] is None and c["prev"] == state["qqq_prev_close"]
-    assert [r["key"] for r in c["rows"]] == ["sma50", "sma200", "hunt_half", "hunt_full", "hunt_exit", "shade"]   # r44: 그늘선은 맨 끝(게이지가 0·1번을 씀)
+    assert [r["key"] for r in c["rows"]] == ["sma50", "sma200", "hunt", "hunt_exit", "shade"]   # r44: 그늘선은 맨 끝(게이지가 0·1번을 씀)
+
+
+def test_r50_one_hunt_wording(ui):
+    """상태 이름은 사냥 하나. 옛 기록(history.csv)의 50% 만 '사냥 50%' 로 그대로 보인다."""
+    assert ui('TQHD_UI.word("hunt", 100)') == "사냥" and ui('TQHD_UI.word("hunt", 50)') == "사냥 50%"
+    assert ui('TQHD.stateText("hunt", 100)') == "🏹 사냥" and ui('TQHD.action("hunt", 100)') == "TQQQ 100% 보유"
+    src = "".join((ROOT / "assets" / f).read_text(encoding="utf-8") for f in ("app.js", "core.js", "ui.js", "chart.js"))
+    for old in ("🔥", "반 사냥", "전력 사냥", "hunt_half", "hunt_full", "절반 15"):
+        assert old not in src, old
+    assert "골든크로스 · RSI2 15 아래" in src and "데드크로스 · RSI2 5 아래" in src
 
 
 def test_basis_toggle_is_safe():

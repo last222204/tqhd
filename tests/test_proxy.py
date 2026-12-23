@@ -137,3 +137,13 @@ def test_twin_fake_quotes_extended():
     q = out["quotes"]["QQQ"]
     assert q["last"] == {"price": 642.0, "time": 1795699900} and q["regular_close"] == {"price": 640.0, "time": 1795640401}
     assert out["quotes"]["NQ"]["bars"] == [[1795699500, 26290.0], [1795699800, 26295.0]]
+
+
+def test_adj_prev_for_ex_dividend_day(worker):
+    """배당락일 비율용 전날 종가: 있으면 그 값, 없으면 등락률에서 되돌림, 둘 다 없으면 null (워커 = 쌍둥이)."""
+    def chart(**m):
+        return {"chart": {"result": [{"meta": {"regularMarketPrice": 677.99, "regularMarketTime": 1797864000, **m}}]}}
+    for m, want in (({"regularMarketPreviousClose": 676.72}, 676.72), ({"regularMarketChangePercent": 0.1878}, 676.72), ({}, None)):
+        js = json.loads(worker.eval(f"JSON.stringify(parseFor('QQQ', {json.dumps(chart(**m))}))"))
+        py = D.parse_for("QQQ", chart(**m))
+        assert js == py and (py["adj_prev"] is None if want is None else round(py["adj_prev"], 2) == want)

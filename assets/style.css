@@ -231,8 +231,8 @@ details summary::-webkit-details-marker { display: none; }
 .b-shade { background: #5f7a36; }
 .b-day { background: #7d6d36; }
 .b-night { background: #333a66; }
-.b-hunt { background: #7d4628; }
-.b-hunt.full { background: #b0582c; }
+.b-hunt { background: #b0582c; }
+.b-hunt.half { background: #7d4628; }
 .strip .sel { outline: 2px solid var(--text); outline-offset: 1px; position: relative; z-index: 1; }
 .ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin-top: 3px; }
 .pick { margin-top: 4px; font-size: 13px; color: var(--sub); }

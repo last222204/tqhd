@@ -76,30 +76,23 @@ def test_rule1_one_above_is_day_both_below_is_night():
     assert not T.is_night(3.0000001, 3, 3) and not T.is_night(3, 2, 4) and not T.is_night(3, 4, 2)
 
 
-# ② 비중은 RSI2 가 정한다. <5 → 100, 5~15 → 50(이미 사냥 100% 면 100% 유지), 15~50 → 유지(사냥 중), >50 → 전량 매도.
-#    한번 올린 비중은 RSI2 > 50(또는 선 회복)까지 줄이지 않는다 (2026-12-20 소유자 정정).
+# ② 사냥은 TQQQ 100% 한 단계 (2026-12-23, r50). 여기 표는 골든크로스 기준(golden 기본값) — RSI2 < 15 에 시작, > 50 에 끝.
+#    데드크로스(RSI2 < 5)와 크로스가 바뀌는 경우는 test_cross.py 의 test_r50_one_step_hunt
 RULE2 = [
     (DAY, 100, False, 3, (DAY, 100)),
     (DAY, 100, True, 30, (NIGHT, 0)),
-    (DAY, 100, True, 14.99, (HUNT, 50)),                         # 밤이 되는 날에도 바로 사냥
+    (DAY, 100, True, 14.99, (HUNT, 100)),                        # 밤이 되는 날에도 바로 사냥
     (DAY, 100, True, 4.99, (HUNT, 100)),
-    (NIGHT, 0, True, 15, (NIGHT, 0)),                            # 정확히 15 는 진입 아님 (15~50 구간)
-    (NIGHT, 0, True, 14.999, (HUNT, 50)),
-    (NIGHT, 0, True, 5, (HUNT, 50)),                             # 정확히 5 는 50% (5 미만만 100%)
+    (NIGHT, 0, True, 15, (NIGHT, 0)),                            # 정확히 15 는 진입 아님
+    (NIGHT, 0, True, 14.999, (HUNT, 100)),
     (NIGHT, 0, True, 4.999, (HUNT, 100)),
-    (HUNT, 50, True, 4.9, (HUNT, 100)),                          # 50% → 5 아래 → 100%
-    (HUNT, 100, True, 10, (HUNT, 100)),                          # 100% → 5~15 로 올라옴 → 100% 유지(안 줄임)
-    (HUNT, 100, True, 5, (HUNT, 100)),                           # 정확히 5 도 유지
-    (HUNT, 100, True, 14.99, (HUNT, 100)),
-    (HUNT, 50, True, 10, (HUNT, 50)),                            # 50% → 5~15 → 50% 그대로
-    (HUNT, 100, True, 15, (HUNT, 100)),                          # 15~50 → 직전 비중 유지
-    (HUNT, 50, True, 15, (HUNT, 50)),
+    (HUNT, 100, True, 4.9, (HUNT, 100)),
+    (HUNT, 100, True, 10, (HUNT, 100)),
+    (HUNT, 100, True, 15, (HUNT, 100)),                          # 사냥 중이면 50 까지 유지
     (HUNT, 100, True, 30, (HUNT, 100)),                          # 시간 제한 없음
-    (HUNT, 50, True, 50, (HUNT, 50)),                            # 정확히 50 은 유지
-    (HUNT, 100, True, 50, (HUNT, 100)),
-    (HUNT, 50, True, 50.01, (NIGHT, 0)),                         # 50 초과 → 전량 매도
-    (HUNT, 100, True, 50.01, (NIGHT, 0)),
-    (HUNT, 50, False, 80, (DAY, 100)),                           # 사냥 중 선 회복 → 청산 없이 낮
+    (HUNT, 100, True, 50, (HUNT, 100)),                          # 정확히 50 은 유지
+    (HUNT, 100, True, 50.01, (NIGHT, 0)),                        # 50 초과 → 전량 매도
+    (HUNT, 100, False, 80, (DAY, 100)),                          # 사냥 중 선 회복 → 청산 없이 낮
     (HUNT, 100, False, 3, (DAY, 100)),
     (NIGHT, 0, False, 3, (DAY, 100)),
 ]
@@ -110,14 +103,13 @@ def test_rule2_weight_follows_rsi(prev, w, night, rsi, expect):
     assert T.next_state(prev, w, night, rsi) == expect
 
 
-def test_rule2_one_way_50_100_hold():
-    """한 사냥 안에서 50 → 50 → 100 → (RSI2 10·12 로 올라와도) 100 유지 → 15~50 유지 → 50 초과 청산.
-    한번 올린 비중은 RSI2 > 50 까지 줄이지 않는다 (2026-12-20 소유자 정정)."""
+def test_rule2_hold_until_50():
+    """시작(12) → 유지 → 50 초과(51)에 전량 매도 → 다시 15 미만이면 새 사냥."""
     s, w, seen = NIGHT, 0, []
-    for rsi in (12, 10, 3, 10, 12, 30, 45, 51):
+    for rsi in (20, 12, 10, 30, 45, 51, 14):
         s, w = T.next_state(s, w, True, rsi)
         seen.append((s, w))
-    assert seen == [(HUNT, 50), (HUNT, 50), (HUNT, 100), (HUNT, 100), (HUNT, 100), (HUNT, 100), (HUNT, 100), (NIGHT, 0)]
+    assert seen == [(NIGHT, 0)] + [(HUNT, 100)] * 4 + [(NIGHT, 0), (HUNT, 100)]
 
 
 # ③ 가격은 배당조정(수정주가) 종가
@@ -167,10 +159,9 @@ SHADE_RULE = [                                                  # (직전, 비�
     (DAY, 100, False, 80, False, (DAY, 100)),
     (SHADE, 50, False, 60, False, (DAY, 100)),                  # 3. 그늘 → 선 아래 → 낮 100%
     (SHADE, 50, True, 30, False, (NIGHT, 0)),                   # 4. 그늘 → 두 선 아래 → 밤 0%
-    (SHADE, 50, True, 10, False, (HUNT, 50)),                   #    (그날 RSI2 < 15 면 바로 사냥)
+    (SHADE, 50, True, 10, False, (HUNT, 100)),                   #    (그날 RSI2 < 15 면 바로 사냥)
     (SHADE, 50, False, 90, True, (SHADE, 50)),                # 8. 그늘 지속 → 그대로
-    (HUNT, 100, False, 3, True, (SHADE, 50)),                   # 6. 전력 사냥 중 선 회복 + 그늘선 위 → 50%
-    (HUNT, 50, False, 40, True, (SHADE, 50)),
+    (HUNT, 100, False, 3, True, (SHADE, 50)),                   # 6. 사냥 중 선 회복 + 그늘선 위 → 50%
     (HUNT, 100, False, 3, False, (DAY, 100)),
     (NIGHT, 0, False, 70, True, (SHADE, 50)),
 ]
@@ -201,7 +192,7 @@ def test_shade_4_both_lines_in_one_day_is_night():
     assert e["night"] and e["rsi2"] > 15 and (e["state"], e["weight"]) == (NIGHT, 0)
 
 
-def test_shade_6_fullhunt_recovery_above_line():
+def test_shade_6_hunt_recovery_above_line():
     e = T.evaluate(base(HUNT, 100, s199=HV), 130.0)
     assert (e["state"], e["weight"]) == (SHADE, 50)
 

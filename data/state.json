@@ -1,47 +1,46 @@
 {
  "version": 1,
- "generated_at": "2026-12-21T09:24:37Z",
- "as_of": "2026-12-18",
- "as_of_close_utc": "2026-12-18T21:00:00Z",
+ "generated_at": "2026-12-23T08:12:10Z",
+ "as_of": "2026-12-21",
+ "as_of_close_utc": "2026-12-21T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
- "qqq_prev_close": 677.9000244140625,
- "sum_prev_49": 33155.38000488281,
- "sum_prev_199": 136672.4483642578,
- "wilder_avg_gain": 14.07235919406879,
- "wilder_avg_loss": 0.7874607786586056,
- "prev_state": "night",
- "prev_weight": 0,
- "tqqq_prev_close": 53.880001068115234,
- "nq_prev_settle": 28130.0,
- "nq_prev_settle_time": "2026-12-18T21:00:00Z",
+ "qqq_prev_close": 677.989990234375,
+ "sum_prev_49": 33030.869201660156,
+ "sum_prev_199": 136507.69647216797,
+ "wilder_avg_gain": 7.659389981389472,
+ "wilder_avg_loss": 0.3930446073455448,
+ "prev_state": "day",
+ "prev_weight": 100,
+ "golden_cross": false,
+ "golden_edge": 1461.4065551757812,
+ "tqqq_prev_close": 54.189998626708984,
+ "nq_prev_settle": 28184.75,
+ "nq_prev_settle_time": "2026-12-21T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
-  "date": "2026-12-18",
-  "close": 677.900024,
-  "sma50": 678.133,
-  "sma200": 686.350814,
-  "rsi2": 94.700738,
-  "state": "night",
-  "weight": 0
+  "date": "2026-12-21",
+  "close": 677.98999,
+  "sma50": 675.51219,
+  "sma200": 685.561692,
+  "rsi2": 95.118934,
+  "state": "day",
+  "weight": 100
+ },
+ "hunt_start": {
+  "golden": false,
+  "rsi": 5.0,
+  "price": 532.8546251953205
  },
  "usdkrw": {
-  "price": 1333.69,
-  "date": "2026-12-21"
+  "price": 1339.55,
+  "date": "2026-12-23"
  },
  "night_ratio": {
-  "1m": 100.0,
+  "1m": 95.2,
   "3m": 46.0,
   "12m": 16.3
  },
  "recent": [
-  {
-   "date": "2026-09-25",
-   "close": 744.5,
-   "rsi2": 77.8,
-   "state": "day",
-   "weight": 100,
-   "source": "역산"
-  },
   {
    "date": "2026-09-28",
    "close": 736.53,
@@ -513,15 +512,18 @@
    "state": "night",
    "weight": 0,
    "source": "자동"
+  },
+  {
+   "date": "2026-12-21",
+   "close": 677.99,
+   "rsi2": 95.12,
+   "state": "day",
+   "weight": 100,
+   "source": "자동"
   }
  ],
  "calendar": {
   "sessions": [
-   {
-    "date": "2026-12-18",
-    "open_utc": "2026-12-18T14:30:00Z",
-    "close_utc": "2026-12-18T21:00:00Z"
-   },
    {
     "date": "2026-12-21",
     "open_utc": "2026-12-21T14:30:00Z",
@@ -646,6 +648,16 @@
     "date": "2027-01-27",
     "open_utc": "2027-01-27T14:30:00Z",
     "close_utc": "2027-01-27T21:00:00Z"
+   },
+   {
+    "date": "2027-01-28",
+    "open_utc": "2027-01-28T14:30:00Z",
+    "close_utc": "2027-01-28T21:00:00Z"
+   },
+   {
+    "date": "2027-01-29",
+    "open_utc": "2027-01-29T14:30:00Z",
+    "close_utc": "2027-01-29T21:00:00Z"
    }
   ],
   "holidays": [
@@ -666,17 +678,12 @@
  "params": {
   "fast": 50,
   "slow": 200,
-  "hunt_half": 15.0,
-  "hunt_full": 5.0,
+  "hunt_gold": 15.0,
+  "hunt_dead": 5.0,
+  "hunt_weight": 100,
   "hunt_exit": 50.0,
   "shade_k": 1.2
  },
  "qqq_div_self_adjusted": null,
- "qqq_div": {
-  "date": "2026-12-21",
-  "amount": 0.75143,
-  "presumed": true,
-  "from": "2026-09-21",
-  "adjust": true
- }
+ "qqq_div": null
 }

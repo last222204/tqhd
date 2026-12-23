@@ -9,7 +9,7 @@ var TQHD_UI = (function () {
     if (s === "shade") return "그늘";
     if (s === "day") return "낮";
     if (s === "night") return "밤";
-    if (s === "hunt") return "사냥 " + w + "%";
+    if (s === "hunt") return w === 50 ? "사냥 50%" : "사냥";   // 50% 는 옛 기록(r50 전)만
     return "–";
   }
 

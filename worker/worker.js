@@ -60,10 +60,20 @@ export function regularClose(j) {
   return m.regularMarketTime >= end ? { price: m.regularMarketPrice, time: m.regularMarketTime } : null;
 }
 
+/* 야후의 (배당조정된) 전날 종가 — 배당락일 비율용(r50). chart meta 에 regularMarketPreviousClose 가 없으면 등락률에서 되돌림 */
+export function adjPrev(j) {
+  var r = result(j), m = r && r.meta;
+  if (!m) return null;
+  if (typeof m.regularMarketPreviousClose === "number" && m.regularMarketPreviousClose > 0) return m.regularMarketPreviousClose;
+  var p = m.regularMarketPrice, c = m.regularMarketChangePercent;
+  return typeof p === "number" && typeof c === "number" && c > -100 ? p / (1 + c / 100) : null;
+}
+
 export function parseFor(key, j) {
   var q = parseChart(j);
   if (!q) return null;
   if (key === "QQQ" || key === "TQQQ") { q.last = lastTrade(j); q.regular_close = regularClose(j); }
+  if (key === "QQQ") q.adj_prev = adjPrev(j);
   if (key === "NQ") q.bars = bars(j);
   return q;
 }

@@ -13,7 +13,7 @@ var TQHD_CHART = (function () {
 
   var BG = "#16191f", TEXT = "#ecebe8", MUTED = "#858a94";
   var C50 = "#e0b44c", C200 = "#6f8cff", HUNT = "#ff9a5c", HUNT_FULL = "#ff7a45";
-  var BAND = { shade: "rgba(110,140,60,0.20)", day: "rgba(125,109,54,0.18)", night: "rgba(51,58,102,0.18)", hunt50: "rgba(125,70,40,0.18)", hunt100: "rgba(176,88,44,0.18)" };
+  var BAND = { shade: "rgba(110,140,60,0.20)", day: "rgba(125,109,54,0.18)", night: "rgba(51,58,102,0.18)", hunt: "rgba(176,88,44,0.18)" };
   var RANGE_BARS = { "3m": 63, "6m": 126, "1y": 252 };
   var EMOJI = { shade: "⛱️", day: "☀️", night: "🌙", hunt: "🏹" };
   var WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -117,7 +117,7 @@ var TQHD_CHART = (function () {
     S.rsiRing = dot(TEXT, 4, 1, fixed); S.rsiRingIn = dot(BG, 2.5, 1, fixed);
     S.rsiToday = dot(TEXT, 3.5, 1, fixed);
     chart.priceScale("right", 1).applyOptions({ scaleMargins: { top: 0.06, bottom: 0.04 } });
-    [[5, "", HUNT_FULL, false], [15, "절반 15 · 전액 5", HUNT, true], [50, "청산 50", MUTED, true]].forEach(function (x) {
+    [[5, "", HUNT_FULL, false], [15, "골든 15 · 데드 5", HUNT, true], [50, "청산 50", MUTED, true]].forEach(function (x) {
       rsiLines.push(S.rsi.createPriceLine({ price: x[0], color: x[2], lineWidth: 1, lineStyle: L.LineStyle.Dotted, axisLabelVisible: x[3],
         title: x[1], axisLabelColor: x[2], axisLabelTextColor: BG }));
     });
@@ -145,10 +145,9 @@ var TQHD_CHART = (function () {
 
   // ── 그리기 ────────────────────────────────
   function val(row) { return view === "tqqq" ? row.tqqq : row.qqq; }
-  function bandKey(s, w) { return s === "hunt" ? (w === 100 ? "hunt100" : "hunt50") : s; }
   /* 날마다 그날 상태 색: 상태마다 계단 모양 면 하나 (그 상태인 날 1, 아니면 0) → 구간 경계가 곧게 끊긴다 */
   function setBand(rows) {
-    var keys = rows.map(function (r) { return bandKey(r.state, r.weight); });
+    var keys = rows.map(function (r) { return r.state; });
     Object.keys(S.band).forEach(function (k) {
       S.band[k].setData(rows.map(function (r, i) { return { time: r.date, value: keys[i] === k ? 1 : 0 }; }));
     });
@@ -229,7 +228,7 @@ var TQHD_CHART = (function () {
 
   var STYLE = {
     sma50: { color: C50, dash: "Solid" }, sma200: { color: C200, dash: "Solid" },
-    hunt_half: { color: HUNT, dash: "Dotted" }, hunt_full: { color: HUNT_FULL, dash: "Dotted" }, hunt_exit: { color: MUTED, dash: "Dotted" },
+    hunt: { color: HUNT, dash: "Dotted" }, hunt_exit: { color: MUTED, dash: "Dotted" },
     shade: { color: "#8fc46a", dash: "Dashed" }
   };
   function pct1(x) { if (x == null || !isFinite(x)) return "–"; var v = x * 100; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
@@ -302,7 +301,7 @@ var TQHD_CHART = (function () {
     return null;
   }
   function usd(x) { return x == null || !isFinite(x) ? "–" : "$" + x.toFixed(2); }
-  function word(s, w) { return s === "shade" ? "그늘" : s === "day" ? "낮" : s === "night" ? "밤" : s === "hunt" ? "사냥 " + w + "%" : "–"; }
+  function word(s, w) { return s === "shade" ? "그늘" : s === "day" ? "낮" : s === "night" ? "밤" : s === "hunt" ? (w === 50 ? "사냥 50%" : "사냥") : "–"; }
 
   function tip(param) {
     var box = el.tipEl;

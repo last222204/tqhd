@@ -206,8 +206,27 @@ def qqq_div_for(divs: dict, session: str, open_days: set) -> dict | None:
     return {"date": session, "amount": amt(before[-1]), "presumed": True, "from": before[-1], "adjust": True} if before else None
 
 
-def self_adjust(qqq: pd.Series, divs: dict, open_days: set) -> tuple[pd.Series, dict | None]:
-    """마지막 끝난 거래일이 배당락인데 야후에 그 배당이 아직 없으면(배당조정이 안 된 종가) 그 전 종가 전부 × (1 − D/C).
+def fetch_prev_close(symbol: str = "QQQ") -> dict | None:
+    """야후의 (배당조정된) 전날 종가 {date: 그 값이 속한 거래일(ET), prev}. 배당락일이면 prev ÷ 실제 전날 종가 = f (r50)."""
+    import yfinance as yf
+    m = yf.Ticker(symbol).info
+    prev, t = m.get("regularMarketPreviousClose"), m.get("regularMarketTime")
+    if not prev or not t:
+        return None
+    return {"date": str(pd.Timestamp(t, unit="s", tz="UTC").tz_convert(ET).date()), "prev": float(prev)}
+
+
+def div_ratio(pc: dict | None, session: str, raw_prev: float) -> float | None:
+    """f = 조정된 전날 종가 ÷ 실제 전날 종가. 다른 날 값이거나 0.99 ≤ f < 1 이 아니면 None (= 1 이면 야후가 아직 조정 전)."""
+    if not pc or pc["date"] != session or not raw_prev > 0:
+        return None
+    f = pc["prev"] / raw_prev
+    return f if 0.99 <= f < 1 - 2e-5 else None
+
+
+def self_adjust(qqq: pd.Series, divs: dict, open_days: set, pc: dict | None = None) -> tuple[pd.Series, dict | None]:
+    """마지막 끝난 거래일이 배당락인데 야후에 그 배당이 아직 없으면(배당조정이 안 된 종가) 그 전 종가 전부 × f.
+    f = 야후의 조정된 전날 종가 ÷ 실제 전날 종가(pc, r50). 못 쓰면 예전처럼 1 − 직전 분배금/C (추정).
     C = 전일 종가(배당락 직전 날은 그 뒤 배당이 없어 원래 종가). 야후에 있으면 이미 조정돼 있어서 그대로(한 번만)."""
     if len(qqq) < 2:
         return qqq, None
@@ -216,7 +235,11 @@ def self_adjust(qqq: pd.Series, divs: dict, open_days: set) -> tuple[pd.Series, 
     if not q or not q.get("adjust"):
         return qqq, None
     C = float(qqq.iloc[-2])
-    f = 1 - q["amount"] / C
+    f = div_ratio(pc, ex, C)
+    if f:
+        q = dict(q, amount=C * (1 - f), presumed=False, by="ratio")
+    else:
+        f = 1 - q["amount"] / C
     out = qqq.copy()
     out.iloc[:-1] = out.iloc[:-1] * f
     return out, dict(q, f=f, raw_prev=C)
@@ -302,14 +325,15 @@ def build_state(qqq: pd.Series, tqqq: pd.Series, now: datetime, nq=None, fx=None
         "confirmed": {"date": str(as_of), "close": _r(last["close"]), "sma50": _r(last["sma50"]),
                       "sma200": _r(last["sma200"]), "rsi2": _r(last["rsi2"]),
                       "state": last["state"], "weight": int(last["weight"])},
+        "hunt_start": T.hunt_edge(base),   # r50: 다음 거래일 🏹 사냥 시작 경계 하나 (골든 RSI2 15 · 데드 RSI2 5)
         "usdkrw": fx,
         "night_ratio": night_ratio(frame),
         "recent": [{"date": str(d.date()), "close": _r(r["close"], 4), "rsi2": _r(r["rsi2"], 2),
                     "state": r["state"], "weight": int(r["weight"])}
                    for d, r in frame.iloc[-RECENT_DAYS:].iterrows()],
         "calendar": calendar_block(as_of),
-        "params": {"fast": T.FAST, "slow": T.SLOW, "hunt_half": T.HUNT_HALF,
-                   "hunt_full": T.HUNT_FULL, "hunt_exit": T.HUNT_EXIT, "shade_k": T.SHADE_K},
+        "params": {"fast": T.FAST, "slow": T.SLOW, "hunt_gold": T.HUNT_GOLD,
+                   "hunt_dead": T.HUNT_DEAD, "hunt_weight": 100, "hunt_exit": T.HUNT_EXIT, "shade_k": T.SHADE_K},
     }
     return state, frame
 
@@ -402,9 +426,15 @@ def main(argv=None):
         divs = {}
     # r48: 방금 끝난 거래일이 배당락인데 야후 배당조정 전이면 봇이 직접 조정(배당조정 종가 기준 판정)
     done_days = {str(d.date()) for d in qqq_done.index[-30:]}
-    qqq_done2, adj = self_adjust(qqq_done, divs, done_days)
+    need, pc = qqq_div_for(divs, str(as_of), done_days | {str(as_of)}), None
+    if need and need["adjust"]:
+        try:
+            pc = fetch_prev_close("QQQ")
+        except Exception as e:  # noqa: BLE001
+            print("전날 종가(배당 비율) 실패 → 추정:", e)
+    qqq_done2, adj = self_adjust(qqq_done, divs, done_days, pc)
     if adj:
-        print(f"배당락 {adj['date']} 야후 조정 전 → 그 전 종가 × {adj['f']:.6f} (배당 ${adj['amount']} · 전일 종가 ${adj['raw_prev']:.2f})")
+        print(f"배당락 {adj['date']} 야후 조정 전 → 그 전 종가 × {adj['f']:.6f} (배당 ${adj['amount']:.3f}{' 추정' if adj['presumed'] else ''} · 전일 종가 ${adj['raw_prev']:.2f})")
         qqq = pd.concat([qqq_done2, qqq.loc[~qqq.index.isin(qqq_done2.index)]])
         qqq_done = qqq_done2
     state, frame = build_state(qqq, tqqq, now, nq, fx)

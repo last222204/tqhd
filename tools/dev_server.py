@@ -91,6 +91,15 @@ def regular_close(j):
     return {"price": p, "time": t} if t >= end else None
 
 
+def adj_prev(j):
+    """야후의 (배당조정된) 전날 종가 (worker.js 의 adjPrev)."""
+    m = (_result(j) or {}).get("meta") or {}
+    prev, p, c = m.get("regularMarketPreviousClose"), m.get("regularMarketPrice"), m.get("regularMarketChangePercent")
+    if _is_num(prev) and prev > 0:
+        return prev
+    return p / (1 + c / 100) if _is_num(p) and _is_num(c) and c > -100 else None
+
+
 def parse_for(key, j):
     q = parse_chart(j)
     if q is None:
@@ -98,6 +107,8 @@ def parse_for(key, j):
     if key in STOCKS:
         q["last"] = last_trade(j)
         q["regular_close"] = regular_close(j)
+    if key == "QQQ":
+        q["adj_prev"] = adj_prev(j)
     if key == "NQ":
         q["bars"] = bars(j)
     return q

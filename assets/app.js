@@ -14,7 +14,7 @@
   var proxyUrl = local ? (qs.get("quotes") || "/quotes") : (cfg.proxyUrl || "");
   var stateUrl = local && qs.get("state") ? qs.get("state") : "data/state.json";   // localhost 시험용 state 바꾸기
 
-  var state = null, quotes = null, lastTry = null, lastOk = null, stateErr = null, chartData = null;
+  var rawState = null, state = null, quotes = null, lastTry = null, lastOk = null, stateErr = null, chartData = null;
   var $ = function (id) { return document.getElementById(id); };
 
   // 기준선 % 기준 (장중에만 고를 수 있음): "ref" = 현재가 대비, "prev" = 전일 종가 대비
@@ -163,12 +163,12 @@
   // 휴장 때 선물 '예상 시가'는 쓰지 않는다: 장중엔 실제 가격(v.card), 그 외엔 확정 종가 기준(T.card(state, null)).
   var NAME = {
     sma50: ["☀️ 50일선", null], sma200: ["☀️ 200일선", null],
-    hunt_half: ["🏹 절반 매수", "밤 + 골든크로스에 RSI2 15 아래"], hunt_full: ["🏹 전액 매수", "RSI2 5 아래"], hunt_exit: ["🌙 전부 매도", "RSI2 50 위"],
+    hunt: ["🏹 전액 매수", ""], hunt_exit: ["🌙 전부 매도", "RSI2 50 위"],
     shade: ["⛱️ 절반 매도", "낮 + 200일선 × 1.2 초과"]
   };
-  // 🔥 전력 사냥(사냥 100%) 중엔 RSI2 5~15 도 100% 유지 → 15 선 이름을 "절반 매수"가 아니라 "100% 유지"로 (r44 b)
-  function nameOf(key) {
-    if (key === "hunt_half" && state && state.prev_state === "hunt" && state.prev_weight >= 100) return ["🔥 100% 유지", "RSI2 15 아래도 줄이지 않음"];
+  // 🏹 줄은 하나: 지금 크로스 상태에 맞는 경계만(r50)
+  function nameOf(key, c) {
+    if (key === "hunt") return [NAME.hunt[0], c.hunting ? "사냥 중 · RSI2 50까지 유지" : c.huntStart.golden ? "골든크로스 · RSI2 15 아래" : "데드크로스 · RSI2 5 아래"];
     return NAME[key];
   }
   function pc(p, d) { return '<div class="c"><div class="num">' + usd(p) + '</div><div class="num ' + cls(d) + '">' + arrowPct(d) + "</div></div>"; }
@@ -199,9 +199,9 @@
     var sw = ref ? seg("basis", [["ref", "현재가 대비"], ["prev", "전일 종가 대비"]], useRef ? "ref" : "prev")
                  : '<span class="basis-txt">전일 종가 대비</span>';
     var ch = window.TQHD_CHART, chartOn = ch && !ch.failed() && chartData;
-    var qd = state.qqq_div;   // r48: 오늘 QQQ 배당락이면 한 줄(기준선 × (1 − D/C) 반영), 아니면 아무것도 없음
+    var hs = c.huntStart, qd = state.qqq_div;   // r48: 오늘 QQQ 배당락이면 한 줄(기준선 × (1 − D/C) 반영), 아니면 아무것도 없음
     $("cardHead").innerHTML = '<div class="ch">' + tag + sw + "</div>" +
-      '<div class="divnote">🏹 반 사냥: ' + (c.huntOn ? "켜짐(골든크로스)" : "꺼짐(데드크로스 · RSI2 5~15는 현금 대기)") + " · 골든크로스 경계 " + usd(c.goldenEdge) + "</div>" +
+      '<div class="divnote">🏹 사냥 시작: ' + (hs.golden ? "골든크로스 → RSI2 15 미만" : "데드크로스 → RSI2 5 미만") + " · 골든크로스 경계 " + usd(c.goldenEdge) + "</div>" +
       (qd && qd.amount > 0 ? '<div class="divnote">오늘 QQQ 배당락' + (qd.presumed ? "(추정)" : "") + " −$" + qd.amount.toFixed(2) + " · 기준선에 반영</div>" : "") +
       (chartOn ? '<div class="ch ch2">' + seg("view", [["qqq", "QQQ 보기"], ["tqqq", "TQQQ 보기"]], ch.view()) +
                  seg("range", [["3m", "3개월"], ["6m", "6개월"], ["1y", "1년"]], ch.range()) + "</div>" : "");
@@ -232,7 +232,7 @@
     var by = {};
     c.rows.forEach(function (r) { by[r.key] = r; });
     function row(key) {
-      var r = by[key], nm = nameOf(key);
+      var r = by[key], nm = nameOf(key, c);
       var sub = nm[1] || ("선 " + num(r.line, 2));
       return '<div class="tr"><div class="n"><span>' + nm[0] + "</span><small>" + sub + "</small></div>" +
         pc(r.tqqq, r.tqqq / tBase - 1) + pc(r.price, r.price / qBase - 1) + "</div>";
@@ -240,7 +240,7 @@
     h += '<div class="tb"><div class="th"><span></span><span>TQQQ</span><span>QQQ</span></div>';
     h += '<div class="grp">그늘선 <small>낮인데 이 위로 마감하면 TQQQ 50%</small></div>' + row("shade");
     h += '<div class="grp">낮 경계선 <small>하나라도 위면 낮</small></div>' + row("sma50") + row("sma200");
-    h += '<div class="grp">사냥선 <small>밤(둘 다 아래)일 때만 씀</small></div>' + row("hunt_half") + row("hunt_full") + row("hunt_exit");
+    h += '<div class="grp">사냥선 <small>밤(둘 다 아래)일 때만 씀</small></div>' + row("hunt") + row("hunt_exit");
     h += "</div>";
 
     h += '<div class="rsi"><span class="n">' + ICON.rsi + 'RSI2</span><span class="v num">' + num(ref ? c.rsi2 : v.confirmed.rsi2, 1) +
@@ -249,7 +249,7 @@
   }
 
   // 차트에 넘길 값 (그리기만 chart.js 가 한다)
-  var SHORT = { shade: "⛱️그늘", sma50: "☀️50일", sma200: "☀️200일", hunt_half: "🏹절반", hunt_full: "🏹전액", hunt_exit: "🌙청산" };
+  var SHORT = { shade: "⛱️그늘", sma50: "☀️50일", sma200: "☀️200일", hunt: "🏹사냥", hunt_exit: "🌙청산" };
   function chartCtx(v, c, qBase, tBase) {
     var live = null, gap = null, L = v.live;
     if (isLive(v) && L && L.ok) {
@@ -259,9 +259,8 @@
     if (v.mode === "gap" && v.gap && v.gap.ok && v.next) {
       gap = { date: v.next.date, qqq: v.gap.qqqOpen, tqqq: v.gap.tqqqOpen, rsi2: v.gap.eval.rsi2, state: v.gap.eval.state, weight: v.gap.eval.weight };
     }
-    var huntFull = state.prev_state === "hunt" && state.prev_weight >= 100;
     var lines = c.rows.map(function (r) {
-      return { key: r.key, name: r.key === "hunt_half" && huntFull ? "🔥유지" : SHORT[r.key], qqq: r.price, tqqq: r.tqqq, qPct: r.price / qBase - 1, tPct: r.tqqq / tBase - 1 };
+      return { key: r.key, name: SHORT[r.key], qqq: r.price, tqqq: r.tqqq, qPct: r.price / qBase - 1, tPct: r.tqqq / tBase - 1 };
     });
     return { rows: chartData.rows, asOf: chartData.as_of, live: live, gap: gap, lines: lines,
              curState: live ? live.state : v.confirmed.state };
@@ -326,12 +325,13 @@
     if (histSel == null || histSel >= rs.length) histSel = rs.length - 1;
     var h = "<h2><span>최근 " + rs.length + "거래일</span></h2><div class=\"strip\" id=\"strip\">";
     rs.forEach(function (r, i) {
-      h += '<span class="b b-' + r.state + (r.state === "hunt" && r.weight === 100 ? " full" : "") + (i === histSel ? " sel" : "") +
+      h += '<span class="b b-' + r.state + (r.state === "hunt" && r.weight === 50 ? " half" : "") + (i === histSel ? " sel" : "") +
            '" data-i="' + i + '" title="' + r.date + " " + U.word(r.state, r.weight) + '"></span>';
     });
     h += '</div><div class="ends num"><span>' + md(rs[0].date) + "</span><span>" + md(rs[rs.length - 1].date) + "</span></div>";
     h += '<div class="pick">' + histLine(rs[histSel]) + "</div>";
-    h += '<div class="keys"><span class="b b-shade"></span>그늘<span class="b b-day"></span>낮<span class="b b-night"></span>밤<span class="b b-hunt"></span>사냥 50%<span class="b b-hunt full"></span>사냥 100%</div>';
+    h += '<div class="keys"><span class="b b-shade"></span>그늘<span class="b b-day"></span>낮<span class="b b-night"></span>밤<span class="b b-hunt"></span>사냥' +
+      (rs.some(function (r) { return r.state === "hunt" && r.weight === 50; }) ? '<span class="b b-hunt half"></span>사냥 50%(12/22까지 옛 규칙)' : "") + "</div>";
     $("hist").innerHTML = h;
   }
   function pickAt(x, y) {
@@ -416,8 +416,8 @@
           : "끊김 · 마지막 시도 " + when(lastTry);
     $("infoBody").innerHTML =
       "<p><b>판정</b> 장중 상태는 참고용. 주문은 마감 직전 종가로 판단한다. 장중에 선을 넘었다가 종가에 되돌아오는 경우가 있다.</p>" +
-      "<p><b>룰</b> 50·200일선 하나라도 위(초과) = 낮(TQQQ 100%), 둘 다 같거나 아래 = 밤(현금). 밤의 비중은 RSI2: 5 미만 100%, 5~15 50%(골든크로스 = 그 종가를 넣은 50일선 > 200일선일 때만 새로 들어감, 데드크로스면 현금 · 이미 사냥 중이면 유지 · 이미 100%면 100% 유지), 15~50 직전 유지(사냥 중), 50 초과 전량 매도. 한번 올린 비중은 50 초과까지 안 줄임. 사냥 중 선 회복 = 청산 없이 낮. RSI2 = Wilder 기간 2.</p>" +
-      "<p><b>2026-12-21 규칙 변경: 🏹 골든크로스 반 사냥</b> 밤에 RSI2 5~15 의 50% 매수는 골든크로스(그 종가를 넣은 50일선 > 200일선)일 때만. 데드크로스면 현금 대기. 이미 들어간 반 사냥은 데드크로스여도 안 팜. 🔥 RSI2 5 미만 100% 는 언제나. 골든크로스 경계 = (직전 199개 합 − 4 × 직전 49개 합) ÷ 3</p>" +
+      "<p><b>룰</b> 50·200일선 하나라도 위(초과) = 낮(TQQQ 100%), 둘 다 같거나 아래 = 밤(현금). 밤에 골든크로스(그 종가를 넣은 50일선 > 200일선)면 RSI2 15 미만, 데드크로스(같거나 아래)면 RSI2 5 미만에 사냥(TQQQ 100%). RSI2 50 초과면 전량 매도, 그 사이는 유지. 사냥 중 선 회복 = 청산 없이 낮(그늘선 위면 그늘). RSI2 = Wilder 기간 2.</p>" +
+      "<p><b>2026-12-23 규칙 변경: 🏹 사냥 한 단계</b> 사냥 50%·100% 두 단계를 TQQQ 100% 하나로. 크로스는 시작할 때만 보고, 사냥 중에 데드크로스로 바뀌어도 안 판다. 골든크로스 경계 = (직전 199개 합 − 4 × 직전 49개 합) ÷ 3</p>" +
       "<p><b>2026-12-20 규칙 추가: ⛱️ 그늘</b> ☀️ 낮인데 QQQ 종가가 200일선 × 1.20보다 높으면 TQQQ 50%. 아니면 100%. (200일선은 그 종가를 넣은 값, 같으면 낮. 그늘선 = 1.2 × 직전 199개 합 ÷ 198.8)</p>" +
       "<p><b>가격</b> 이동평균·RSI2·$ 는 전부 배당조정(수정주가) 종가 기준이라 증권사 차트의 $ 와 다를 수 있다. 판단은 % 로. 기준선 표의 가격은 그 가격으로 마감하면 상태가 바뀌는 값('선 …'은 지금 이동평균 값).</p>" +
       "<p><b>맨 위 가격</b> 보기용 (판정은 정규장 가격·종가로만). 정규장 실시간 → 프리장·애프터장 체결(10분 안) → 선물 추정(≈, 가장 최근 체결 × NQ 지금 ÷ 그 시각 NQ 5분봉) → 확정 종가 순으로 되는 것을 쓴다. 큰 % 는 가장 최근 정규장 종가 대비.</p>" +
@@ -452,7 +452,7 @@
   function loadState() {
     var c = get("data/chart.json?t=" + Date.now()).then(function (d) { chartData = d && d.rows && d.rows.length ? d : null; if (!chartData) chartFail(); },
       function () { chartData = null; chartFail(); });
-    return get(stateUrl + (stateUrl.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now()).then(function (s) { state = T.divAdjust(s); stateErr = null; },
+    return get(stateUrl + (stateUrl.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now()).then(function (s) { rawState = s; state = T.divAdjust(rawState, quotes); stateErr = null; },
       function (e) { stateErr = String(e.message || e); }).then(function () { return c; });
   }
 
@@ -461,6 +461,7 @@
     if (!proxyUrl) { quotes = null; render(); return Promise.resolve(); }
     return get(proxyUrl).then(function (q) { quotes = q; lastOk = lastTry; },
       function () { quotes = null; })                     // 실패하면 옛 값을 버린다
+      .then(function () { if (rawState) state = T.divAdjust(rawState, quotes); })   // 배당락일: 시세의 조정된 전날 종가로 비율(r50)
       .then(render);
   }
 
