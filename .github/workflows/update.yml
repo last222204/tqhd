@@ -6,7 +6,12 @@ on:
   schedule:
     - cron: "0 22 * * *"
     - cron: "30 2 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      fail_test:
+        description: "실패 시험 (일부러 실패시켜 사이트 경고만 확인, 자료는 안 바뀜)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,12 +43,20 @@ jobs:
       - name: 검사 (통과 못 하면 커밋하지 않음)
         run: python -m pytest
 
+      # 직접 돌릴 때 '실패 시험'을 켠 경우만. 자료를 다 만든 뒤 커밋 직전에 실패시켜, 만든 자료가 버려지는지까지 확인
+      - name: 실패 시험
+        if: inputs.fail_test == true
+        run: |
+          echo "실패 시험: 일부러 실패"
+          exit 1
+
       - name: 커밋
         run: |
           git config user.name "tqhd-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo '{"ok":true}' > data/status.json
           git add data/state.json data/history.csv data/prices.csv data/chart.json data/status.json
+          if [ -f data/provisional_log.csv ]; then git add data/provisional_log.csv; fi
           if git diff --cached --quiet; then
             echo "바뀐 것 없음"
           else

@@ -2,7 +2,8 @@
 
 사용: python scripts/update_state.py            (data/ 에 씀)
       python scripts/update_state.py --out DIR  (다른 폴더에 씀)
-소유자는 아무것도 입력하지 않는다. 기존 history.csv 줄은 절대 고치지 않고 새 날짜만 덧붙인다.
+소유자는 아무것도 입력하지 않는다. 기존 history.csv 줄은 고치지 않고 새 날짜만 덧붙인다.
+(예외: 임시 종가로 적은 source="임시" 줄은 정식 일봉이 들어오면 그 줄만 바꾼다.)
 """
 from __future__ import annotations
 
@@ -135,6 +136,114 @@ def fetch_daily(symbol: str, start: str = HISTORY_START, now: datetime | None = 
     return s
 
 
+# ── 빈 마지막 일봉을 meta 종가로 임시 채우기 (r51 마무리) ──────
+# 야후 일봉(interval=1d)의 마지막 봉 close 가 몇 시간씩 null 인데 같은 응답의 meta 에는 정규장 종가가 있을 때가 있다(2026-12-22).
+# 임시 값은 state.json 의 provisional 에 남기고, 정식 일봉이 오면 그 값으로 바꾼 뒤 provisional_log.csv 에 한 줄 적는다.
+SYMS = ("QQQ", "TQQQ")
+LOG_COLS = ["date", "symbol", "provisional", "official", "diff", "result", "filled_at", "replaced_at"]
+
+
+def fetch_meta(symbol: str) -> dict:
+    """일봉 chart 응답의 meta."""
+    import yfinance as yf
+    t = yf.Ticker(symbol)
+    t.history(period="5d", interval="1d", auto_adjust=True)
+    return t.history_metadata or {}
+
+
+def meta_close(meta: dict | None, want: pd.Timestamp) -> float | None:
+    """meta 의 정규장 가격이 want 거래일의 '종가'일 때만 그 값. regularMarketTime 이 그날(뉴욕) 정규장 마감 시각(조기 폐장 반영) 이후여야 한다.
+    regularMarketPrice 만 쓴다 — 프리장·애프터·24시간 가격(fulldayPrice 등)은 안 쓴다."""
+    p, t = (meta or {}).get("regularMarketPrice"), (meta or {}).get("regularMarketTime")
+    if p is None or t is None or not float(p) > 0:
+        return None
+    ts = pd.Timestamp(t, unit="s", tz="UTC") if isinstance(t, (int, float)) else pd.Timestamp(t)
+    if ts.tzinfo is None:
+        return None
+    sch = schedule(want.date(), want.date())
+    if sch.empty or ts.tz_convert(ET).date() != want.date() or ts < sch["market_close"].iloc[0]:
+        return None
+    return float(p)
+
+
+def _prev_session(d: pd.Timestamp) -> pd.Timestamp:
+    sch = schedule(d.date() - timedelta(days=14), d.date() - timedelta(days=1))
+    return pd.Timestamp(sch.index[-1]).normalize()
+
+
+def fill_from_meta(series: dict, want: pd.Timestamp, metas: dict, now: datetime) -> tuple[dict, dict | None]:
+    """want(끝난 마지막 거래일) 봉이 빠진 종목을 meta 종가로 채운다. QQQ·TQQQ 가 둘 다 want 종가로 확인될 때만(하나라도 아니면 그대로).
+    바로 앞 거래일 봉까지 있어야 한다(가운데 구멍은 안 만든다). 돌려주는 값: (종가들, 임시 표시 또는 None)"""
+    missing = [k for k in SYMS if want not in series[k].index]
+    if not missing:
+        return series, None
+    vals = {k: meta_close(metas.get(k), want) for k in missing}
+    if any(v is None for v in vals.values()) or any(series[k].index[-1] != _prev_session(want) for k in missing):
+        return series, None
+    out = {k: pd.concat([s, pd.Series([vals[k]], index=[want])]) if k in vals else s for k, s in series.items()}
+    return out, {"date": str(want.date()), "source": "야후 meta regularMarketPrice", "prices": vals,
+                 "filled_at": now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
+
+
+def fetch_raw(symbol: str) -> pd.DataFrame:
+    """최근 3개월 원래 종가(raw)와 배당조정 종가(adj)."""
+    import yfinance as yf
+    d = yf.Ticker(symbol).history(period="3mo", interval="1d", auto_adjust=False)
+    d = pd.DataFrame({"raw": d["Close"], "adj": d["Adj Close"]}).dropna()
+    d.index = pd.DatetimeIndex(d.index).tz_localize(None).normalize()
+    return d.astype(float)
+
+
+def settle_provisional(series: dict, olds: list, raws: dict, divs: dict, now: datetime, want: pd.Timestamp) -> tuple[dict, list, list]:
+    """전에 임시로 채운 날들: 정식 일봉이 오면 그대로 정식 값을 쓰고 비교 기록을, 아직도 비어 있으면 임시 값을 이어서 쓴다
+    (다음 날 봉만 오고 그날이 계속 비면 이동평균이 하루 밀리기 때문. 그사이 배당락이 있었으면 앞 종가와 같은 비율로 조정).
+    돌려주는 값: (종가들, 아직 임시인 목록, 기록 줄)"""
+    series, left, log = dict(series), [], []
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    for o in olds:
+        d, still = pd.Timestamp(o["date"]), {}
+        for k, v in o["prices"].items():
+            r = raws.get(k)
+            if d in series[k].index:
+                off = float(r["raw"].loc[d]) if r is not None and d in r.index else float(series[k].loc[d])
+                diff = round(off - v, 4)
+                log.append({"date": o["date"], "symbol": k, "provisional": f"{v:.4f}", "official": f"{off:.4f}", "diff": f"{diff:.4f}",
+                            "result": "다름" if abs(diff) >= 0.005 else "같음", "filled_at": o["filled_at"], "replaced_at": stamp})
+                continue
+            still[k] = v
+            f, before = 1.0, None if r is None else r[r.index < d]
+            if before is not None and len(before) and want > d:
+                f = float(before["adj"].iloc[-1] / before["raw"].iloc[-1])
+                if o["date"] in divs.get(k, {}):      # 그날 자체의 배당은 그날 종가에는 안 들어감
+                    f /= 1 - divs[k][o["date"]] / float(before["raw"].iloc[-1])
+            series[k] = pd.concat([series[k], pd.Series([v * f], index=[d])]).sort_index()
+        if still:
+            left.append(dict(o, prices=still))
+    return series, left, log
+
+
+def trim_at_hole(s: pd.Series, back: int = 260) -> pd.Series:
+    """최근 back 거래일 안에 빠진 거래일이 있으면 그 앞까지만 쓴다 → 틀린 이동평균 대신 화면에 '멈춤' 경고가 뜬다."""
+    tail = s.index[-back:]
+    days = pd.DatetimeIndex(schedule(tail[0].date(), tail[-1].date()).index).normalize()
+    hole = [d for d in days if d not in s.index]
+    if hole:
+        print(f"경고: {hole[0].date()} 종가가 비어 있음 → 그 앞까지만 씀")
+        return s[s.index < hole[0]]
+    return s
+
+
+def append_log(path: Path, rows: list):
+    if not rows:
+        return
+    new = not path.exists()
+    with path.open("a", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=LOG_COLS, lineterminator="\n")
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+
+
 def nq_at_close(close_utc: pd.Timestamp):
     """그 거래일 현물 마감 시각(=CME 정산 시각)의 NQ=F 가격. 5분봉 → 없으면 일봉 종가."""
     import yfinance as yf
@@ -224,17 +333,24 @@ def div_ratio(pc: dict | None, session: str, raw_prev: float) -> float | None:
     return f if 0.99 <= f < 1 - 2e-5 else None
 
 
-def self_adjust(qqq: pd.Series, divs: dict, open_days: set, pc: dict | None = None) -> tuple[pd.Series, dict | None]:
+def self_adjust(qqq: pd.Series, divs: dict, open_days: set, pc: dict | None = None, raw_prev: float | None = None) -> tuple[pd.Series, dict | None]:
     """마지막 끝난 거래일이 배당락인데 야후에 그 배당이 아직 없으면(배당조정이 안 된 종가) 그 전 종가 전부 × f.
     f = 야후의 조정된 전날 종가 ÷ 실제 전날 종가(pc, r50). 못 쓰면 예전처럼 1 − 직전 분배금/C (추정).
-    C = 전일 종가(배당락 직전 날은 그 뒤 배당이 없어 원래 종가). 야후에 있으면 이미 조정돼 있어서 그대로(한 번만)."""
+    C = 전일 종가(배당락 직전 날은 그 뒤 배당이 없어 원래 종가). 야후에 있으면 이미 조정돼 있어서 그대로(한 번만).
+    raw_prev(원래 전일 종가)를 주면 추측하지 않고 실제로 조정됐는지를 본다: 조정됐으면 그대로, 배당 기록만 있고 조정 전이면 직접 조정
+    (마지막 봉이 비어 있는 동안 배당 기록과 조정이 따로 들어오는 경우 — 두 번 빼거나 안 빼는 일 방지)."""
     if len(qqq) < 2:
         return qqq, None
     ex = str(qqq.index[-1].date())
     q = qqq_div_for(divs, ex, open_days | {ex})
-    if not q or not q.get("adjust"):
+    if not q:
         return qqq, None
     C = float(qqq.iloc[-2])
+    done = C / raw_prev < 1 - 2e-5 if raw_prev else not q.get("adjust")
+    if done:
+        return qqq, None
+    if pc and abs(pc["prev"] - float(qqq.iloc[-1])) < 0.005:   # '전날 종가'가 벌써 이날 종가로 넘어간 값이면 비율로 못 씀
+        pc = None
     f = div_ratio(pc, ex, C)
     if f:
         q = dict(q, amount=C * (1 - f), presumed=False, by="ratio")
@@ -338,16 +454,25 @@ def build_state(qqq: pd.Series, tqqq: pd.Series, now: datetime, nq=None, fx=None
     return state, frame
 
 
-def append_history(path: Path, frame: pd.DataFrame, now: datetime, backfill: int = RECENT_DAYS) -> int:
-    """새 날짜만 덧붙인다. 파일이 없으면 최근 backfill 일을 '역산'으로 채워 시작한다."""
+def append_history(path: Path, frame: pd.DataFrame, now: datetime, backfill: int = RECENT_DAYS, provisional: bool = False) -> int:
+    """새 날짜만 덧붙인다. 파일이 없으면 최근 backfill 일을 '역산'으로 채워 시작한다.
+    provisional(임시 종가가 섞임)이면 source 를 '임시'로 적고, 임시가 다 풀리면 '임시' 줄만 정식 값으로 바꾼다."""
     rows = []
     stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     if path.exists():
         with path.open(encoding="utf-8", newline="") as f:
-            have = {r["date"] for r in csv.DictReader(f)}
+            old = list(csv.DictReader(f))
+        if not provisional and any(r["source"] == "임시" for r in old):
+            keep = [r for r in old if r["source"] != "임시"]
+            with path.open("w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=HISTORY_COLS, lineterminator="\n")
+                w.writeheader()
+                w.writerows(keep)
+            old = keep                                          # 아래에서 그 날짜들을 다시 덧붙임(임시 줄은 늘 맨 끝)
+        have = {r["date"] for r in old}
         todo = frame[[str(d.date()) not in have and str(d.date()) > max(have, default="") for d in frame.index]]
         todo = todo.dropna(subset=["state"])
-        source = "자동"
+        source = "임시" if provisional else "자동"
     else:
         todo = frame.dropna(subset=["state"]).iloc[-backfill:]
         source = "역산"
@@ -385,8 +510,8 @@ def chart_rows(frame: pd.DataFrame, tqqq: pd.Series, n: int = CHART_DAYS) -> lis
     return rows
 
 
-def write_chart(path: Path, frame: pd.DataFrame, tqqq: pd.Series, as_of: str):
-    body = {"as_of": as_of, "rows": chart_rows(frame, tqqq)}
+def write_chart(path: Path, frame: pd.DataFrame, tqqq: pd.Series, as_of: str, provisional: tuple = ()):
+    body = {"as_of": as_of, "rows": [dict(r, provisional=True) if r["date"] in provisional else r for r in chart_rows(frame, tqqq)]}
     path.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -406,6 +531,39 @@ def main(argv=None):
     now = datetime.now(timezone.utc)
     qqq = fetch_daily("QQQ", now=now)
     tqqq = fetch_daily("TQQQ", start="2010-01-01", now=now)
+    try:
+        divs = fetch_divs("QQQ")
+    except Exception as e:  # noqa: BLE001
+        print("배당 실패:", e)
+        divs = {}
+    # 전에 임시로 채운 날 정리 → 마지막 거래일이 비었으면 meta 종가로 임시 채움
+    want, series = last_closed_session(now), {"QQQ": qqq, "TQQQ": tqqq}
+    try:
+        olds = json.loads((out / "state.json").read_text(encoding="utf-8")).get("provisional") or []
+    except (OSError, ValueError):
+        olds = []
+    prov, log = [], []
+    if olds:
+        raws = {k: fetch_raw(k) for k in SYMS}
+        tdivs = fetch_divs("TQQQ")
+        series, prov, log = settle_provisional(series, olds, raws, {"QQQ": divs, "TQQQ": tdivs}, now, want)
+        for r in log:
+            print(f"임시 종가 교체 {r['date']} {r['symbol']}: {r['provisional']} → {r['official']} ({r['result']})")
+    missing = [k for k in SYMS if want not in series[k].index]
+    if missing:
+        metas = {}
+        for k in missing:
+            try:
+                metas[k] = fetch_meta(k)
+            except Exception as e:  # noqa: BLE001
+                print(f"{k} meta 실패:", e)
+        series, mark = fill_from_meta(series, want, metas, now)
+        if mark:
+            prov.append(mark)
+            print(f"임시 종가 {mark['date']}: {mark['prices']} (정식 일봉이 오면 교체)")
+        else:
+            print(f"meta 로도 {want.date()} 종가를 확인 못 함 → 채우지 않음")
+    qqq, tqqq = trim_at_hole(series["QQQ"]), series["TQQQ"]
     qqq_done = qqq.loc[completed_sessions(qqq.index, now)]
     as_of = qqq_done.index[-1].date()
     close_utc = schedule(as_of, as_of)["market_close"].iloc[0].tz_convert("UTC")
@@ -419,34 +577,36 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print("환율 실패:", e)
         fx = None
-    try:
-        divs = fetch_divs("QQQ")
-    except Exception as e:  # noqa: BLE001
-        print("배당 실패:", e)
-        divs = {}
     # r48: 방금 끝난 거래일이 배당락인데 야후 배당조정 전이면 봇이 직접 조정(배당조정 종가 기준 판정)
     done_days = {str(d.date()) for d in qqq_done.index[-30:]}
     need, pc = qqq_div_for(divs, str(as_of), done_days | {str(as_of)}), None
-    if need and need["adjust"]:
+    raw_prev = None
+    if need:
+        try:
+            raw_prev = float(fetch_raw("QQQ")["raw"].loc[qqq_done.index[-2]])
+        except Exception as e:  # noqa: BLE001
+            print("원래 전날 종가 실패:", e)
         try:
             pc = fetch_prev_close("QQQ")
         except Exception as e:  # noqa: BLE001
             print("전날 종가(배당 비율) 실패 → 추정:", e)
-    qqq_done2, adj = self_adjust(qqq_done, divs, done_days, pc)
+    qqq_done2, adj = self_adjust(qqq_done, divs, done_days, pc, raw_prev)
     if adj:
         print(f"배당락 {adj['date']} 야후 조정 전 → 그 전 종가 × {adj['f']:.6f} (배당 ${adj['amount']:.3f}{' 추정' if adj['presumed'] else ''} · 전일 종가 ${adj['raw_prev']:.2f})")
         qqq = pd.concat([qqq_done2, qqq.loc[~qqq.index.isin(qqq_done2.index)]])
         qqq_done = qqq_done2
     state, frame = build_state(qqq, tqqq, now, nq, fx)
     state["qqq_div_self_adjusted"] = adj
+    state["provisional"] = prov or None   # 임시 종가(정식 일봉 전). 있으면 [{date, source, prices, filled_at}]
     ses = [x["date"] for x in state["calendar"]["sessions"]]
     nxt = next((d for d in ses if d > state["as_of"]), None)
     state["qqq_div"] = qqq_div_for(divs, nxt, set(ses)) if nxt else None   # 다음 거래일(05:58 판단하는 날)이 배당락이면
-    added = append_history(out / "history.csv", frame, now)
+    added = append_history(out / "history.csv", frame, now, provisional=bool(prov))
+    append_log(out / "provisional_log.csv", log)
     state["recent"] = recent_from_history(out / "history.csv")
     (out / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     write_prices(out / "prices.csv", qqq_done, tqqq.loc[tqqq.index.isin(qqq_done.index)])
-    write_chart(out / "chart.json", frame, tqqq, state["as_of"])
+    write_chart(out / "chart.json", frame, tqqq, state["as_of"], tuple(o["date"] for o in prov))
     c = state["confirmed"]
     print(f"기준 {state['as_of']} · {c['state']} {c['weight']}% · RSI2 {c['rsi2']:.2f} · "
           f"history +{added}줄 · NQ {state['nq_prev_settle']} ({state['nq_prev_settle_source']})")

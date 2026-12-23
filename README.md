@@ -17,7 +17,7 @@
 | `assets/core.js` | 판정 규칙 + 화면 내용 계산 (DOM 없음, 테스트가 같은 파일을 V8 로 돌린다) |
 | `assets/config.js` | 실시간 프록시 주소 한 줄 |
 | `scripts/tqhd.py` | 판정 규칙 (파이썬 쪽, core.js 와 같은 공식) |
-| `scripts/update_state.py` | 매일: 시세 → `data/state.json`, `data/history.csv`(덧붙이기만), `data/prices.csv` |
+| `scripts/update_state.py` | 매일: 시세 → `data/state.json`, `data/history.csv`(덧붙이기만), `data/prices.csv`. 마지막 일봉이 비면 야후 meta 정규장 종가로 임시 채움(state.json `provisional`, history `임시`) → 정식 일봉이 오면 교체하고 `data/provisional_log.csv`에 비교 기록 |
 | `.github/workflows/update.yml` | 매일 한국시간 07:00 (UTC 22:00) 실행 → 검사 통과하면 커밋 |
 | `worker/` | Cloudflare Workers 실시간 프록시 (`GET /quotes`: QQQ·TQQQ·NQ=F·USD/KRW, CORS, 25초 캐시) |
 | `tools/dev_server.py` | 로컬 미리보기 (사이트 + 프록시와 같은 일을 하는 /quotes) |
