@@ -1,20 +1,20 @@
 {
  "version": 1,
- "generated_at": "2026-12-23T08:12:10Z",
+ "generated_at": "2026-12-23T08:58:22Z",
  "as_of": "2026-12-21",
  "as_of_close_utc": "2026-12-21T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
  "qqq_prev_close": 677.989990234375,
  "sum_prev_49": 33030.869201660156,
- "sum_prev_199": 136507.69647216797,
+ "sum_prev_199": 136507.69635009766,
  "wilder_avg_gain": 7.659389981389472,
  "wilder_avg_loss": 0.3930446073455448,
  "prev_state": "day",
  "prev_weight": 100,
  "golden_cross": false,
- "golden_edge": 1461.4065551757812,
+ "golden_edge": 1461.406514485677,
  "tqqq_prev_close": 54.189998626708984,
- "nq_prev_settle": 28184.75,
+ "nq_prev_settle": 28184.5,
  "nq_prev_settle_time": "2026-12-21T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
@@ -32,7 +32,7 @@
   "price": 532.8546251953205
  },
  "usdkrw": {
-  "price": 1339.55,
+  "price": 1339.53,
   "date": "2026-12-23"
  },
  "night_ratio": {
