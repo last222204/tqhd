@@ -205,6 +205,25 @@ var TQHD = (function () {
     return { mode: "stale", session: ss[lastStarted], next: next };
   }
 
+  /* 자료가 제때 갱신됐나 (r51). 거래일은 state.json 의 달력으로 셈 → 미국 휴장일·주말은 안 늦은 것.
+     behind : 이미 끝난 거래일의 종가가 state 에 없음
+     failed : 마지막 자동 갱신이 실패로 끝남 (data/status.json, 그 뒤 새로 만든 state 가 없을 때)
+     stop   : 맨 위 경고 "자료가 ○/○에 멈춤" = behind 이면서, 갱신이 실패했거나 마감 뒤 UPDATE_GRACE 가 지남
+              (마감 직후엔 봇이 돌기 전이라 하루 늦은 게 정상 → 그 시간은 봐줌)
+     soft   : 갱신은 실패했지만 끝난 거래일 종가는 다 있음 → 작은 안내만 */
+  var UPDATE_GRACE = 7 * 3600 * 1000;
+  function freshness(state, status, now) {
+    var ss = (state.calendar && state.calendar.sessions) || [], missed = null, known = false;
+    for (var i = 0; i < ss.length; i++) {
+      if (ss[i].date === state.as_of) known = true;
+      if (!missed && ss[i].date > state.as_of && ms(ss[i].close_utc) <= now) missed = ss[i];
+    }
+    var failed = !!(status && status.ok === false && ms(status.at) > ms(state.generated_at));
+    var behind = !known || !!missed;
+    var late = !known || (!!missed && now >= ms(missed.close_utc) + UPDATE_GRACE);
+    return { asOf: state.as_of, behind: behind, late: late, failed: failed, stop: behind && (late || failed), soft: failed && !behind };
+  }
+
   function gapReason(state, now, next) {
     var d = etDate(now), wd = weekdayOf(d), hs = (state.calendar && state.calendar.holidays) || [];
     for (var i = 0; i < hs.length; i++) if (hs[i].date === d) return { kind: "holiday", name: hs[i].name };
@@ -235,7 +254,7 @@ var TQHD = (function () {
   }
 
   /* 화면 전체에 필요한 값. quotes 가 null 이면 프록시 실패. now 는 epoch ms. */
-  function buildView(state, quotes, now) {
+  function buildView(state, quotes, now, status) {
     var base = state;
     var mm = marketMode(state, now);
     var conf = state.confirmed;
@@ -245,7 +264,7 @@ var TQHD = (function () {
                    date: conf.date, close: conf.close, rsi2: conf.rsi2 },
       generatedAt: ms(state.generated_at), asOf: state.as_of,
       proxyOk: !!(quotes && quotes.quotes),
-      live: null, gap: null, ref: null, warnings: [],
+      live: null, gap: null, ref: null, warnings: [], fresh: freshness(state, status, now),
       qqq: null, tqqq: null, fx: null, nq: null
     };
     var qqq = quoteOf(quotes, "QQQ"), tqqq = quoteOf(quotes, "TQQQ");
@@ -255,10 +274,7 @@ var TQHD = (function () {
     if (fx) v.fx = { price: fx.price, t: fx.t, live: true };
     else if (state.usdkrw) v.fx = { price: state.usdkrw.price, date: state.usdkrw.date, live: false };
 
-    if (mm.mode === "stale") {
-      v.warnings.push("기준 데이터가 멈췄습니다 (마지막 기준 " + state.as_of + " 종가, 만든 시각 " +
-        fmtKst(v.generatedAt) + "). 자동 갱신(GitHub Actions)을 확인하세요. 지금 상태 계산을 멈춥니다.");
-    }
+    if (mm.mode === "stale") v.fresh.stop = true;
 
     if (mm.mode === "live" || mm.mode === "closed") {
       var s = mm.session;
@@ -479,7 +495,7 @@ var TQHD = (function () {
     rsiFrom: rsiFrom, rsiStep: rsiStep, liveSma: liveSma, isNight: isNight, isShade: isShade, nextState: nextState,
     shadePrice: shadePrice, shadeCent: shadeCent,
     evaluate: evaluate, crossPrice: crossPrice, rsiPrice: rsiPrice, levels: levels, changes: changes,
-    tqqqAt: tqqqAt, divAdjust: divAdjust, goldenPrice: goldenPrice, isGolden: isGolden, marketMode: marketMode, buildView: buildView, card: card,
+    tqqqAt: tqqqAt, divAdjust: divAdjust, goldenPrice: goldenPrice, isGolden: isGolden, freshness: freshness, marketMode: marketMode, buildView: buildView, card: card,
     bestPrices: bestPrices, sessionPhase: sessionPhase, futuresAt: futuresAt, stateText: stateText, action: action,
     fmtKst: fmtKst, etDate: etDate
   };

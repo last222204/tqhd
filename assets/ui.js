@@ -30,7 +30,7 @@ var TQHD_UI = (function () {
 
   /* 화면 전체(buildView 결과)에서 오늘 할 일 한 줄 */
   function todayLine(v) {
-    if (v.mode === "stale") return { text: "데이터 멈춤 · 판단 보류", kind: "wait" };
+    if (v.mode === "stale" || (v.fresh && v.fresh.stop)) return { text: "데이터 멈춤 · 판단 보류", kind: "wait" };
     if (v.mode === "gap") {
       var k = v.reason && v.reason.kind;
       if (k === "holiday" || k === "weekend") return { text: "휴장 · 대기", kind: "wait" };
@@ -39,6 +39,16 @@ var TQHD_UI = (function () {
     }
     if (!v.live || !v.live.ok) return { text: "실시간 없음 · 판단 보류", kind: "wait" };
     return todo(v.confirmed, v.live.eval);
+  }
+
+  /* 맨 위 경고 (r51): 멈췄으면 빨간 줄, 갱신만 실패하고 자료는 다 있으면 작은 안내, 정상이면 null */
+  function freshLine(v) {
+    var f = v.fresh;
+    if (!f) return null;
+    var p = f.asOf.split("-"), d = +p[1] + "/" + +p[2];
+    if (f.stop) return { kind: "stop", text: "자료가 " + d + "에 멈춤, 판단에 쓰지 마", sub: f.failed ? "자동 갱신 실패" : "그 뒤 종가가 아직 안 들어왔어" };
+    if (f.soft) return { kind: "soft", text: "마지막 자동 갱신 실패 · 자료는 " + d + "까지 정상" };
+    return null;
   }
 
   /* 상황 배지 (작은 이모지 + 짧은 글) */
@@ -60,7 +70,7 @@ var TQHD_UI = (function () {
     return null;
   }
 
-  return { EMOJI: EMOJI, word: word, weightOf: weightOf, todo: todo, todayLine: todayLine, badge: badge };
+  return { EMOJI: EMOJI, word: word, weightOf: weightOf, todo: todo, todayLine: todayLine, freshLine: freshLine, badge: badge };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = TQHD_UI;

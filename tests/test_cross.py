@@ -207,7 +207,7 @@ def test_stale_state_is_flagged(state, js):
     now = ms(2026, 12, 1, 15, 0)                     # 11/27·11/30 이 지났는데 as_of 는 11/25
     v = js("buildView", state, quotes(now), now)
     assert v["mode"] == "stale" and v["live"] is None and "card" not in v
-    assert "기준 데이터가 멈췄습니다" in v["warnings"][0] and "2026-11-25" in v["warnings"][0]
+    assert v["fresh"]["stop"] and v["fresh"]["asOf"] == "2026-11-25"
 
 
 def _as_of(state, d):

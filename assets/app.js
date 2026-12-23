@@ -15,6 +15,7 @@
   var stateUrl = local && qs.get("state") ? qs.get("state") : "data/state.json";   // localhost 시험용 state 바꾸기
 
   var rawState = null, state = null, quotes = null, lastTry = null, lastOk = null, stateErr = null, chartData = null;
+  var status = null;                                       // data/status.json (자동 갱신 성공·실패, r51)
   var $ = function (id) { return document.getElementById(id); };
 
   // 기준선 % 기준 (장중에만 고를 수 있음): "ref" = 현재가 대비, "prev" = 전일 종가 대비
@@ -153,6 +154,13 @@
     var t = U.todayLine(v);
     var label = v.mode === "closed" && v.live && v.live.ok ? "오늘 종가 기준" : "오늘 할 일";
     $("todo").innerHTML = '<span class="lbl">' + label + '</span><span class="cmd ' + t.kind + '">' + t.text + "</span>";
+  }
+
+  function freshBar(v) {
+    var f = U.freshLine(v), el = $("fresh");
+    el.hidden = !f;
+    el.className = "fresh" + (f ? " " + f.kind : "");
+    el.innerHTML = f ? "<b>" + (f.kind === "stop" ? "⚠️ " : "") + f.text + "</b>" + (f.sub ? "<span>" + f.sub + "</span>" : "") : "";
   }
 
   function alerts(v) {
@@ -398,7 +406,7 @@
   // ── ⑥ 각오 ────────────────────────────────
   function resolve() {
     $("resolve").innerHTML = "<h2><span>1999~2026 QQQ 검증</span></h2>" +
-      "<p><b>사냥 승률 74% · 평균 +1.9% · 최악 -40%</b><br>최대 평가손실: -57% (2004년 이후) / -96% (1999년 포함)</p>" +
+      "<p><b>사냥 승률 74% · 평균 +4.0% · 최악 -36%</b><br><small>새 규칙(사냥 늘 100%) · 1999-03 ~ 2026-12 · 114번 · 2010-02 전은 QQQ 3배로 계산</small><br>최대 평가손실: -57% (2004년 이후) / -96% (1999년 포함)</p>" +
       "<dl><dt>룰이 지는 구간</dt><dd>25% 넘는 급락이 없는 강세장<br>2010~2019년에 3배 단순보유 대비 연 9%p 뒤처졌다. 설계대로다.</dd>" +
       "<dt>사냥이 지는 장</dt><dd>계단식으로 갈아내리는 하락장<br>닷컴에서 사냥 기여는 -2.1%였다. 헛걸음이 이어지는 게 정상이다.</dd></dl>";
   }
@@ -433,8 +441,8 @@
       if (stateErr) $("bannerBody").innerHTML = '<div class="off-msg">state.json 을 불러오지 못했습니다 · ' + stateErr + "</div>";
       return;
     }
-    var v = T.buildView(state, quotes, now());
-    prices(); banner(v); todo(v); alerts(v); card(v); fx(v);
+    var v = T.buildView(state, quotes, now(), status);
+    freshBar(v); prices(); banner(v); todo(v); alerts(v); card(v); fx(v);
     hist(); regime(); gapCard(v); resolve(); info(v);
     window.__view = v;
   }
@@ -450,6 +458,7 @@
   }
 
   function loadState() {
+    get("data/status.json?t=" + Date.now()).then(function (d) { status = d; if (state) render(); }, function () { status = null; });   // 마지막 자동 갱신이 실패했나. 못 받아도 날짜로 따로 판정
     var c = get("data/chart.json?t=" + Date.now()).then(function (d) { chartData = d && d.rows && d.rows.length ? d : null; if (!chartData) chartFail(); },
       function () { chartData = null; chartFail(); });
     return get(stateUrl + (stateUrl.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now()).then(function (s) { rawState = s; state = T.divAdjust(rawState, quotes); stateErr = null; },
