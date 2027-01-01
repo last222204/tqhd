@@ -1,39 +1,39 @@
 {
  "version": 1,
- "generated_at": "2027-01-01T02:29:49Z",
+ "generated_at": "2027-01-01T10:00:56Z",
  "as_of": "2026-12-31",
  "as_of_close_utc": "2026-12-31T21:00:00Z",
  "price_basis": "배당조정 종가 (yfinance auto_adjust)",
- "qqq_prev_close": 662.52,
- "sum_prev_49": 32681.024333496094,
- "sum_prev_199": 137037.0699267578,
+ "qqq_prev_close": 662.52001953125,
+ "sum_prev_49": 32681.024353027344,
+ "sum_prev_199": 137037.0697631836,
  "wilder_avg_gain": 0.2978083827281404,
- "wilder_avg_loss": 5.5286937345727765,
+ "wilder_avg_loss": 5.528683968947767,
  "prev_state": "night",
  "prev_weight": 0,
  "golden_cross": false,
- "golden_edge": 2104.324197591142,
- "tqqq_prev_close": 50.05,
- "nq_prev_settle": 27491.25,
+ "golden_edge": 2104.3241170247397,
+ "tqqq_prev_close": 50.04999923706055,
+ "nq_prev_settle": 27490.25,
  "nq_prev_settle_time": "2026-12-31T21:00:00Z",
  "nq_prev_settle_source": "5분봉",
  "confirmed": {
   "date": "2026-12-31",
-  "close": 662.52,
+  "close": 662.52002,
   "sma50": 668.09922,
   "sma200": 688.144589,
-  "rsi2": 5.111272,
+  "rsi2": 5.111281,
   "state": "night",
   "weight": 0
  },
  "hunt_start": {
   "golden": false,
   "rsi": 5.0,
-  "price": 662.3903344627381
+  "price": 662.3903442283631
  },
  "usdkrw": {
-  "price": 1333.61,
-  "date": "2026-12-31"
+  "price": 1326.8,
+  "date": "2027-01-01"
  },
  "night_ratio": {
   "1m": 71.4,
@@ -519,7 +519,7 @@
    "rsi2": 5.11,
    "state": "night",
    "weight": 0,
-   "source": "임시"
+   "source": "자동"
   }
  ],
  "calendar": {
@@ -681,16 +681,6 @@
   "shade_k": 1.2
  },
  "qqq_div_self_adjusted": null,
- "provisional": [
-  {
-   "date": "2026-12-31",
-   "source": "야후 meta regularMarketPrice",
-   "prices": {
-    "QQQ": 662.52,
-    "TQQQ": 50.05
-   },
-   "filled_at": "2027-01-01T02:29:49Z"
-  }
- ],
+ "provisional": null,
  "qqq_div": null
 }
